@@ -37,14 +37,21 @@ r = owner.post('/login', data={'password': 'console-pass-123', 'code': totp_code
 ok('owner signs in as before (no username)', r.status_code == 302 and r.headers['Location'].endswith('/'))
 ok('owner: Requests and Team in the menu', '/requests' in owner.get('/').text and '/team' in owner.get('/').text)
 
-r = owner.post('/team', data={'name': 'Ravi Partner', 'username': 'ravi'})
+from app import console_team
+with app.app_context():
+    known = {r.endpoint for r in app.url_map.iter_rules()}
+ok('every permission names real console pages', all(e in known for p in console_team.PERMS for e in p[4])
+   and console_team.OWNER_ONLY <= known)
+r = owner.post('/team', data={'name': 'Ravi Partner', 'username': 'ravi',
+                              'perm': ['requests', 'requests_trial', 'customers_see'], 'max_trial_days': '14'})
 page = unescape(r.text)
 pw = re.search(r'Password: <span class="secret">([^<]+)</span>', page)
 ok('owner adds a member: a password shown once', r.status_code == 200 and pw and 'Authenticator' not in page)
 ok('…the list shows them; the details aren\'t shown again', 'ravi' in owner.get('/team').text
    and pw.group(1) not in owner.get('/team').text)
-ok('…a bad or taken username refused', 'taken' in unescape(owner.post('/team', data={'name': 'X', 'username': 'ravi'}, follow_redirects=True).text)
-   and 'Username:' in unescape(owner.post('/team', data={'name': 'X', 'username': 'A b'}, follow_redirects=True).text))
+ok('…a bad or taken username refused', 'taken' in unescape(owner.post('/team', data={'name': 'X', 'username': 'ravi', 'perm': 'requests'}, follow_redirects=True).text)
+   and 'Username:' in unescape(owner.post('/team', data={'name': 'X', 'username': 'A b', 'perm': 'requests'}, follow_redirects=True).text)
+   and 'Tick at least one' in unescape(owner.post('/team', data={'name': 'X', 'username': 'xyz'}, follow_redirects=True).text))
 with app.app_context():
     stored = db.session.execute(text("SELECT password_hash FROM public.console_members WHERE username = 'ravi'")).scalar()
 ok('…password stored hashed', pw.group(1) not in stored and stored.startswith(('pbkdf2', 'scrypt')))
@@ -60,12 +67,14 @@ ok('…the owner still needs the code', 'Wrong password or code' in app.test_cli
 t = mem.get('/requests').text
 ok('member sees the requests: name, phone, Call and WhatsApp, set up a trial', 'Kumar Woodcraft' in t and 'tel:+919876543210' in t
    and 'wa.me/919876543210' in t and 'Set up their trial' in t)
-ok('…and only Requests in the menu (no Trials, Payments, Customers)', '>Payments<' not in t and '>Customers<' not in t
-   and '>Trials<' not in t and 'facebook' not in t)
-blocked = ['/', '/payments', '/customers', '/team', '/pricing', '/activity', '/features', '/partners', '/follow-ups',
+ok('…and only what was ticked in the menu (Requests, Customers; no Trials, Payments)', '>Payments<' not in t
+   and '>Customers<' in t and '>Trials<' not in t and 'facebook' not in t)
+ok('…sees the paying customers', mem.get('/customers').status_code == 200)
+blocked = ['/', '/payments', '/team', '/pricing', '/activity', '/features', '/partners', '/follow-ups',
            '/usage', '/messages', '/calls']
 ok('…every other page sends them back to Requests', all(mem.get(u).status_code == 302
    and mem.get(u).headers['Location'].endswith('/requests') for u in blocked))
+ok('…the page hides what they can\'t open', '"^/payments$"' in t and 'replaceWith' in t)
 ok('…and can\'t post to owner actions', mem.post('/team', data={'name': 'Y', 'username': 'yyy'}).headers['Location'].endswith('/requests')
    and mem.post('/features/self-serve', data={'on': '1'}).headers['Location'].endswith('/requests'))
 
@@ -89,6 +98,26 @@ ok('owner: Activity shows who', '>ravi<' in owner.get('/activity').text and '>ow
 
 with app.app_context():
     mid = db.session.execute(text("SELECT id FROM public.console_members WHERE username = 'ravi'")).scalar()
+
+# The owner changes what they can see and do: applies at once
+owner.post(f'/team/{mid}/perms', data={'perm': ['trials_see', 'payments_see', 'requests_trial', 'customers_see'],
+                                       'max_trial_days': '30'})
+r = mem.get('/')
+ok('owner ticks Trials and Payments: the member opens them now (no new sign-in)', r.status_code == 200
+   and mem.get('/payments').status_code == 200 and '>Trials<' in r.text and '>Payments<' in r.text)
+ok('…unticked Requests: closed to them now', mem.get('/requests').status_code == 302)
+ok('…Team, database link and updates stay the owner\'s', mem.get('/team').status_code == 302
+   and mem.get('/updates').status_code == 302 and mem.post('/customers/x/reveal').status_code == 302)
+r = mem.post('/trials', data={'name': 'Asha', 'phone': '919800000001', 'company': 'Asha Interiors',
+                              'slug': 'asha-int', 'days': '60', 'business_type': 'interiors'})
+with app.app_context():
+    a = db.session.execute(text("SELECT detail FROM public.console_audit WHERE action = 'trial_create' ORDER BY id DESC")).scalar()
+ok('…trials up to the days the owner chose (30)', a.startswith('30 days'))
+ok('…Activity notes the change', 'team perms' in owner.get('/activity').text and 'Set up trials, See trials, See customers, See payments; trials up to 30 days' in unescape(owner.get('/activity').text))
+owner.post(f'/team/{mid}/perms', data={'max_trial_days': '14'})
+r = mem.get('/requests', follow_redirects=True)
+ok('nothing ticked: a "nothing to show yet" page, no menu', 'Nothing to show yet' in r.text and '>Requests<' not in r.text)
+owner.post(f'/team/{mid}/perms', data={'perm': ['requests', 'requests_trial'], 'max_trial_days': '14'})
 owner.post(f'/team/{mid}/off')
 ok('owner switches them off: signed out at once, can\'t sign in', mem.get('/requests').headers['Location'].endswith('/login')
    and 'Wrong username' in app.test_client().post('/login', data={'username': 'ravi', 'password': pw.group(1)}).text)

@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Requests</h1>
 <p class="muted small">Everyone who filled in the form on the website. Call them, show them {{ 'QuoteRoom' }}, note how it went and
-  when to call next. After the demo, set up their trial (or tell {{ 'the owner' if console_member else 'yourself' }} they want to buy a plan).</p>
+  when to call next. After the demo, set up their trial (or {{ 'send them a plan\'s payment link' if can('console.payment_link_create') else 'tell the owner' }} if they want to buy a plan).</p>
 
 {% if leads is none %}
 <p class="muted small">The website's requests aren't connected (<span class="mono">LEADS_DATABASE_URL</span>).</p>
@@ -22,7 +22,7 @@
     <div class="item-head">
       <strong>{{ l.company_name or l.name }}</strong>{% if l.company_name %}<span>{{ l.name }}</span>{% endif %}
       <span class="muted">{{ l.business }}</span>
-      {% if l.view == 'trial' %}<span class="badge b-active">Trial set up{% if not console_member %}: {{ l.link_slug }}{% endif %}</span>
+      {% if l.view == 'trial' %}<span class="badge b-active">Trial set up{% if can('console.trial_detail') %}: <a href="{{ url_for('console.trial_detail', slug=l.link_slug) }}">{{ l.link_slug }}</a>{% endif %}</span>
       {% elif l.view == 'closed' %}<span class="badge b-other">Not interested</span>
       {% elif l.status != 'new' %}<span class="badge b-reminder">{{ statuses[l.status] }}</span>
       {% else %}<span class="badge b-due">New</span>{% endif %}
@@ -68,7 +68,7 @@
       {% endif %}
     </div>
 
-    {% if l.view != 'trial' and l.view != 'closed' %}
+    {% if l.view != 'trial' and l.view != 'closed' and can('console.create_trial') %}
     <details style="margin-top:10px">
       <summary>Set up their trial (after the demo)</summary>
       <form method="post" action="{{ url_for('console.create_trial') }}" class="row" style="margin-top:10px" data-confirm="Create this trial?">
@@ -84,7 +84,7 @@
         <div class="grow"><label>Web address name</label>
           <input type="text" name="slug" value="{{ l.suggested_slug }}" required pattern="[a-z][a-z0-9-]{1,29}"
                  title="2–30 lowercase letters, numbers or hyphens, starting with a letter"></div>
-        <div style="width:110px"><label>Days</label><input type="number" name="days" value="7" min="1" max="{{ 14 if console_member else 90 }}"></div>
+        <div style="width:110px"><label>Days</label><input type="number" name="days" value="7" min="1" max="{{ trial_cap }}"></div>
         <button class="btn btn-primary" type="submit">Create trial</button>
       </form>
     </details>

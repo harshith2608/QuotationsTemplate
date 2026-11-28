@@ -26,7 +26,7 @@ import struct
 import time
 from datetime import date, datetime, timedelta
 from functools import wraps
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 from flask import (Blueprint, Response, abort, current_app, flash, g, has_request_context, redirect, render_template, request,
                    session, url_for)
@@ -194,12 +194,30 @@ def _signed_in():
 
 
 def is_member():
-    """Signed in as a team member (not the owner): they see only the requests and their follow-ups."""
+    """Signed in as a team member (not the owner): they see and do only what the owner ticked for them (Team)."""
     return bool(getattr(g, 'console_member', None))
 
 
+def _member_endpoints():
+    from . import console_team
+    m = getattr(g, 'console_member', None)
+    return console_team.endpoints_for(m) if m else None
+
+
+def can(endpoint):
+    """May whoever is signed in open this console page or action? The owner may open everything."""
+    eps = _member_endpoints()
+    return True if eps is None else endpoint in eps
+
+
 def _home():
-    return url_for('console.requests_page') if is_member() else url_for('console.dashboard')
+    if not is_member():
+        return url_for('console.dashboard')
+    from . import console_team
+    for e in console_team.HOME_ORDER:
+        if can(e):
+            return url_for(e)
+    return url_for('console.no_access')
 
 
 def login_required(view):
@@ -207,18 +225,20 @@ def login_required(view):
     def wrapper(*args, **kwargs):
         if not _signed_in():
             return redirect(url_for('console.login'))
-        if is_member():
-            from . import console_team
-            if request.endpoint not in console_team.MEMBER_ENDPOINTS:
-                if request.endpoint != 'console.dashboard':
-                    flash('That page is for the owner only.', 'error')
-                return redirect(url_for('console.requests_page'))
+        if is_member() and not can(request.endpoint):
+            home = _home()
+            if request.endpoint != 'console.dashboard' or home == url_for('console.dashboard'):
+                flash('Your login can\'t open that. Ask the owner if you need it.', 'error')
+            back = request.referrer if request.method == 'POST' and request.referrer else None
+            if back and urlsplit(back).netloc == request.host:
+                return redirect(back)
+            return redirect(home)
         return view(*args, **kwargs)
     return wrapper
 
 
 def owner_only(view):
-    """For pages a team member must never reach, even if MEMBER_ENDPOINTS grew by mistake."""
+    """For pages a team member must never reach, whatever the owner ticks for them."""
     @wraps(view)
     def wrapper(*args, **kwargs):
         if is_member():
@@ -229,7 +249,25 @@ def owner_only(view):
 
 @console_bp.app_context_processor
 def _console_who():
-    return {'console_member': getattr(g, 'console_member', None)}
+    return {'console_member': getattr(g, 'console_member', None), 'can': can, 'blocked_routes': _blocked_routes}
+
+
+def _blocked_routes():
+    """For a team member's pages: [pattern, methods, allowed] for each console address, so the page hides buttons and
+    links to what their login can't open (the server refuses them anyway)."""
+    eps = _member_endpoints()
+    if eps is None:
+        return []
+    out = []
+    for rule in current_app.url_map.iter_rules():
+        if not rule.endpoint.startswith('console.') or rule.endpoint in ('console.static',):
+            continue
+        pattern = '^' + re.sub(r'<(?:(\w+)(?:\([^)]*\))?:)?\w+>',
+                               lambda m: r'\d+' if m.group(1) == 'int' else ('.+' if m.group(1) == 'path' else '[^/]+'),
+                               re.sub(r'([.+?^$|()\[\]{}\\*])', r'\\\1', rule.rule)) + '$'
+        public = not hasattr(current_app.view_functions.get(rule.endpoint), '__wrapped__')   # no sign-in needed
+        out.append([pattern, sorted(rule.methods - {'HEAD', 'OPTIONS'}), public or rule.endpoint in eps])
+    return out
 
 
 @console_bp.before_app_request
@@ -275,7 +313,7 @@ def login():
                 session['console_tag'] = console_team.session_tag(m)
                 g.console_member = m
                 audit('login')
-                return redirect(url_for('console.requests_page'))
+                return redirect(_home())
             audit('login_failed', username[:80])
             error = 'Wrong username or password.'
         else:
@@ -1426,13 +1464,14 @@ def create_trial():
                                 {'i': lead_id}).scalar()
         if done:
             flash(f'This request already has a trial: "{done}" (they may have set it up themselves from the email '
-                  'link).' + ('' if is_member() else ' Here it is.'), 'ok')
-            return redirect(_home() if is_member() else url_for('console.trial_detail', slug=done))
+                  'link).' + (' Here it is.' if can('console.trial_detail') else ''), 'ok')
+            return redirect(url_for('console.trial_detail', slug=done) if can('console.trial_detail') else _home())
     partner = _referral_for(lead_id, {'phone': phone}) if lead_id else None    # Partner program
     try:
         days = int(days)
-        if is_member():                           # a team member sets up trials of up to 14 days
-            days = max(1, min(days, 14))
+        if is_member():                           # a team member: up to the days the owner allows them (Team)
+            from . import console_team
+            days = max(1, min(days, console_team.trial_days_cap(g.console_member)))
         if partner and days == 7:                 # the referral's longer trial, unless you chose another length
             days = __import__('app.referrals', fromlist=['settings']).settings()['trial_days']
         t = ops.create_trial(slug, username, None, days, company=company, phone=phone, city=city, email=email,
@@ -1442,7 +1481,7 @@ def create_trial():
             existing = conn.execute(text('SELECT status FROM public.tenants WHERE slug = :s'), {'s': slug}).scalar()
         if existing == 'active':
             flash(f'"{slug}" is already a trial. For this request, choose another address name.', 'error')
-            return redirect(_home() if is_member() else url_for('console.trial_detail', slug=slug))
+            return redirect(url_for('console.trial_detail', slug=slug) if can('console.trial_detail') else _home())
         if existing:
             flash(f'Could not create trial: "{slug}" is taken by an app that is {existing} '
                   f'({"stopped half-way while being made: delete it on its page, then try again" if existing == "creating" else "see Customers"}).',
@@ -2228,7 +2267,8 @@ def requests_page():
     if view in ('due', 'open'):                  # the longest-waiting first
         shown.sort(key=lambda l: (l['next_on'] or date.min, l['created_at'] or datetime.min))
     return render_template('console/requests.html', leads=shown, view=view, views=REQUEST_VIEWS, counts=counts,
-                           statuses=console_team.STATUSES, today=today, lead_wa=texts.get('lead_whatsapp')[1])
+                           statuses=console_team.STATUSES, today=today, lead_wa=texts.get('lead_whatsapp')[1],
+                           trial_cap=console_team.trial_days_cap(g.console_member) if is_member() else 90)
 
 
 @console_bp.route('/requests/<int:lead_id>/follow-up', methods=['POST'])
@@ -2259,19 +2299,31 @@ def team_page():
     shown = None
     if request.method == 'POST':
         username, name, errors = console_team.validate(request.form.get('username'), request.form.get('name'))
+        perms = request.form.getlist('perm')
+        if not errors and not perms:
+            errors = ['Tick at least one thing they can see.']
         if not errors:
             try:
-                mid, password = console_team.add(username, name)
+                mid, password = console_team.add(username, name, perms, request.form.get('max_trial_days', type=int) or 14)
             except ValueError as exc:
                 errors = [str(exc)]
         if errors:
             for e in errors:
                 flash(e, 'error')
             return redirect(url_for('console.team_page'))
-        audit('team_add', username, name)
+        audit('team_add', username, f'{name}: {console_team.describe(perms)}')
         shown = _sign_in_card(username, name, password)
-    return render_template('console/team.html', members=console_team.members(), shown=shown,
-                           endpoints=sorted(console_team.MEMBER_ENDPOINTS))
+    return _team_page(shown)
+
+
+def _team_page(shown=None):
+    from . import console_team
+    rows = console_team.members()
+    for m in rows:
+        m['perm_keys'] = console_team.perm_set(m)
+    return render_template('console/team.html', members=rows, shown=shown, groups=console_team.perm_groups(),
+                           defaults=set(console_team.DEFAULT_PERMS), labels={p[0]: p[2] for p in console_team.PERMS},
+                           max_days=console_team.MAX_TRIAL_DAYS)
 
 
 def _sign_in_card(username, name, password):
@@ -2285,8 +2337,14 @@ def _sign_in_card(username, name, password):
 def team_action(member_id, action):
     from . import console_team
     m = console_team.get(member_id)
-    if not m or action not in ('off', 'on', 'new', 'remove'):
+    if not m or action not in ('off', 'on', 'new', 'remove', 'perms'):
         abort(404)
+    if action == 'perms':
+        perms = request.form.getlist('perm')
+        days = console_team.set_perms(member_id, perms, request.form.get('max_trial_days', type=int) or 14)
+        audit('team_perms', m['username'], console_team.describe(perms) + f'; trials up to {days} days')
+        flash(f'Saved what {m["name"]} can see and do (applies now).', 'ok')
+        return redirect(url_for('console.team_page') + f'#member-{member_id}')
     if action in ('off', 'on'):
         console_team.set_active(member_id, action == 'on')
         audit('team_' + action, m['username'])
@@ -2298,10 +2356,17 @@ def team_action(member_id, action):
     else:
         password = console_team.new_password(member_id)
         audit('team_new_password', m['username'])
-        return render_template('console/team.html', members=console_team.members(),
-                               shown=_sign_in_card(m['username'], m['name'], password),
-                               endpoints=sorted(console_team.MEMBER_ENDPOINTS))
+        return _team_page(_sign_in_card(m['username'], m['name'], password))
     return redirect(url_for('console.team_page'))
+
+
+@console_bp.route('/no-access')
+@login_required
+def no_access():
+    """A team member the owner hasn't given any page yet."""
+    if not is_member():
+        return redirect(_home())
+    return render_template('console/no_access.html')
 
 
 @console_bp.route('/tutorials')
@@ -2960,6 +3025,7 @@ def customer_delete(slug):
 
 @console_bp.route('/customers/<slug>/reveal', methods=['POST'])
 @login_required
+@owner_only
 def customer_reveal(slug):
     """Database link + key for manual jobs (data export, emergencies). Logged."""
     c = _customers()
@@ -2987,6 +3053,7 @@ def customer_diagnose(slug):
 
 @console_bp.route('/updates', methods=['GET', 'POST'])
 @login_required
+@owner_only
 def updates():
     c = _customers()
     targets = c.update_targets()

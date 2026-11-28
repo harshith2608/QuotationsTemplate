@@ -9,8 +9,9 @@
 {% if missing %}
 <div class="card stack" style="border-color:var(--warn)">
   <strong>Not set up yet</strong>
+  {% if console_member %}<p class="small">Ask the owner.</p>{% else %}
   <p class="small">Add these to the console's Vercel project, then redeploy (see OPERATIONS.md section 3g):</p>
-  <ul class="small">{% for m in missing %}<li class="mono">{{ m }}</li>{% endfor %}</ul>
+  <ul class="small">{% for m in missing %}<li class="mono">{{ m }}</li>{% endfor %}</ul>{% endif %}
 </div>
 {% else %}
 
