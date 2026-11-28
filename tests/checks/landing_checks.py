@@ -25,7 +25,7 @@ ok('1-minute demo video at the top: thumbnail only, YouTube loads on tap (no-coo
    and 'youtube-nocookie.com/embed/' in t)
 ok('sample quote card still on the page', 'id="qcForm"' in t and 'id="qcTotal"' in t)
 ok('unit-neutral steps', 'in ft and in; sqft' not in t and 'your own unit' in t)
-ok('demo button → this site login', 'href="/login" data-demo>Try the live demo' in t)
+ok('demo button → this site login', 'href="/login" data-demo>Try it now' in t)
 ok('click events: StartTrialClick on trial buttons, DemoClick on demo, Lead on submit',
    "track('StartTrialClick')" in t and "track('DemoClick')" in t and "track('Lead', true, { value: T.leadValue, currency: 'INR', content_category: btype })" in t and "'trackCustom'" in t)
 ok('no ad-cookie note or tag config unless ads configured', 'id="adNote"' not in t and 'pixel: ""' in t and 'type="button" data-ad-toggle' not in t)

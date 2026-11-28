@@ -1,6 +1,6 @@
 {% extends "marketing/_base.html" %}
 {% from "marketing/_trial_form.html" import trial_form, trial_done with context %}
-{% block title %}{{ 'Book a free demo' if call_back else 'Start your free trial' }} – {{ product }}{% endblock %}
+{% block title %}{{ 'Connect with us' if call_back else 'Start your free trial' }} – {{ product }}{% endblock %}
 {% block description %}Request a free 7-day trial of {{ product }}, the quotation app for interior designers and furniture makers.{% endblock %}
 {% block canonical %}{{ url_for('marketing.free_trial', _external=True) }}{% endblock %}
 {% block content %}
@@ -17,7 +17,7 @@
         {% set ref_days = refer.trial_days if refer and refer.on and (form or {}).get('ref_code') else 7 %}
         {% if call_back %}
         <p class="eyebrow">A call from us · then a {{ ref_days }}-day free trial or a plan</p>
-        <h1>Book a free demo</h1>
+        <h1>Connect with us</h1>
         {% else %}
         <p class="eyebrow">{{ ref_days }}-day free trial · no payment{% if sells and plans_shown %} · or buy a plan now{% endif %}</p>
         <h1>Start your free trial</h1>

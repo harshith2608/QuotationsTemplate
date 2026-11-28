@@ -139,7 +139,7 @@
   {# the demo only for those who wait for us: the rest set up their own app now (one clear button) #}
   <div data-demo-wait {% if setup_url %}hidden{% endif %}>
     <p class="done-skip"><strong>While you wait, have a look around:</strong></p>
-    <a class="btn btn-primary done-demo" href="{{ url_for('demo.start') if demo_mode else url_for('auth.login') }}" data-demo>Try the live demo</a>
+    <a class="btn btn-primary done-demo" href="{{ url_for('demo.start') if demo_mode else url_for('auth.login') }}" data-demo>Try it now</a>
   </div>
 </div>
 {%- endmacro %}
