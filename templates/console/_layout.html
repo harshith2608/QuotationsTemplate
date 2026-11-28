@@ -101,22 +101,27 @@ code, .mono { font-family: ui-monospace, Menlo, monospace; }
 {% if qa_mode %}<div title="QA copy: built from the dev branch, its own database. Not the live site." style="position:fixed;left:8px;bottom:8px;z-index:2000;background:#e65100;color:#fff;font:700 12px/1 system-ui,sans-serif;padding:6px 9px;border-radius:6px;letter-spacing:.05em;pointer-events:none">QA</div>{% endif %}
 {% if session.get('console_at') %}
 <header class="top">
-  <a class="brand" href="{{ url_for('console.dashboard') }}">QuoteRoom <span>ops</span></a>
   {% set ep = request.endpoint or '' %}
-  {% set main = [('console.dashboard', 'Trials', ['console.dashboard', 'console.trial_detail']),
+  {% set main_all = [('console.dashboard', 'Trials', ['console.dashboard', 'console.trial_detail']),
+                 ('console.requests_page', 'Requests', ['console.requests_page']),
                  ('console.calls_page', 'Sales calls', ['console.calls_page', 'console.calls_mode']),
                  ('console.followups_page', 'Follow-ups', ['console.followups_page', 'console.followups_queue']),
                  ('console.customers_list', 'Customers', ['console.customers_list', 'console.customer_detail', 'console.customer_reveal', 'console.customer_diagnose']),
                  ('console.usage_page', 'Usage', ['console.usage_page']),
                  ('console.payments', 'Payments', ['console.payments', 'console.payment_link', 'console.payment_link_create'])] %}
-  {% set more = [('console.features_page', 'Features'), ('console.pricing_page', 'Pricing'), ('console.partners_page', 'Partner program'), ('console.announcements_page', 'Announcements'), ('console.email_compose', 'Email'),
+  {% set more_all = [('console.features_page', 'Features'), ('console.pricing_page', 'Pricing'), ('console.partners_page', 'Partner program'), ('console.announcements_page', 'Announcements'), ('console.email_compose', 'Email'),
                  ('console.messages_page', 'Messages'), ('console.tutorials', 'Tutorials'),
-                 ('console.updates', 'Updates'), ('console.activity', 'Activity')] %}
+                 ('console.updates', 'Updates'), ('console.team_page', 'Team'), ('console.activity', 'Activity')] %}
+  {% set main = [] %}
+  {% for item in main_all %}{% if can(item[0]) %}{% set _ = main.append(item) %}{% endif %}{% endfor %}
+  {% set more = [] %}
+  {% for item in more_all %}{% if can(item[0]) %}{% set _ = more.append(item) %}{% endif %}{% endfor %}
+  <a class="brand" href="{{ url_for(main[0][0]) if main else '#' }}">QuoteRoom <span>ops</span></a>
   <nav class="main" aria-label="Console">
     {% for e, label, eps in main %}<a href="{{ url_for(e) }}" class="{{ 'on' if ep in eps }}">{{ label }}</a>{% endfor %}
   </nav>
   <details class="more">
-    <summary class="{{ 'on' if ep in more|map('first')|list }}">More</summary>
+    <summary class="{{ 'on' if ep in more|map('first')|list }}">{{ console_member.name.split(' ')[0] if console_member else 'More' }}</summary>
     <div class="menu">
       {% for e, label in more %}<a href="{{ url_for(e) }}" class="{{ 'on' if ep == e }}">{{ label }}</a>{% endfor %}
       <hr>
@@ -154,6 +159,31 @@ document.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener(
   if (!confirm(f.dataset.confirm)) e.preventDefault();
 }));
 </script>
+{% if console_member %}
+<script>
+// A team member: hide the buttons and links to what their login can't open (the server refuses those anyway)
+(function () {
+  const routes = {{ blocked_routes()|tojson }}.map(r => [new RegExp(r[0]), r[1], r[2]]);
+  function allowed(path, method) {
+    let known = false;
+    for (const [re, methods, ok] of routes) {
+      if (re.test(path) && methods.includes(method)) { if (ok) return true; known = true; }
+    }
+    return !known;
+  }
+  document.querySelectorAll('form[action]').forEach(f => {
+    const u = new URL(f.getAttribute('action'), location.href);
+    if (u.origin === location.origin && !allowed(u.pathname, (f.getAttribute('method') || 'get').toUpperCase())) f.hidden = true;
+  });
+  document.querySelectorAll('a[href]').forEach(a => {
+    const u = new URL(a.getAttribute('href'), location.href);
+    if (u.origin !== location.origin || allowed(u.pathname, 'GET')) return;
+    if (a.classList.contains('btn')) a.hidden = true;
+    else a.replaceWith(document.createTextNode(a.textContent));
+  });
+})();
+</script>
+{% endif %}
 <script>
 // WhatsApp on a computer: open WhatsApp Web (where the Business account is), not the desktop app that wa.me opens.
 // Phones and tablets keep wa.me, which opens the WhatsApp Business app.
