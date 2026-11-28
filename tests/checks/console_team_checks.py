@@ -1,0 +1,102 @@
+"""Console team (app/console_team.py): the owner adds a member with their own sign-in details; the member signs in with
+username and password (no code) and sees only Requests (follow-ups, set up a trial up to 14 days); the owner
+switches them off or gives new details, which signs them out. Activity shows who did what."""
+import os, re, tempfile, time
+from datetime import datetime, timedelta
+from html import unescape
+from sqlalchemy import create_engine, text
+from cryptography.fernet import Fernet
+from werkzeug.security import generate_password_hash
+
+ok = lambda label, cond: print(('PASS ' if cond else 'FAIL ') + label)
+SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+LEADS_KEY = Fernet.generate_key().decode()
+leads_db = os.path.join(os.environ.get('TEST_OUTPUT_DIR') or tempfile.mkdtemp(), 'team_leads.db')
+os.environ.update(CONSOLE_MODE='1', TENANT_BASE_DOMAIN='quote-room.test',
+                  CONSOLE_PASSWORD_HASH=generate_password_hash('console-pass-123', method='pbkdf2:sha256'),
+                  CONSOLE_TOTP_SECRET=SECRET, LEADS_DATABASE_URL=f'sqlite:///{leads_db}', LEADS_DATA_ENCRYPTION_KEY=LEADS_KEY,
+                  DATA_ENCRYPTION_KEY=Fernet.generate_key().decode())       # the console has the trials key
+for k in ['TENANT_MODE', 'DEMO_MODE', 'MARKETING_SITE']: os.environ.pop(k, None)
+
+from app import create_app, db, crypto
+from app.console import totp_code
+from app.models import Lead
+
+le = create_engine(f'sqlite:///{leads_db}')
+Lead.__table__.create(le, checkfirst=True)
+with crypto.using_key(LEADS_KEY), le.begin() as conn:
+    conn.execute(Lead.__table__.insert(), [dict(name='Ravi Kumar', phone='919876543210', business_type='interiors',
+                 company_name='Kumar Woodcraft', city='Vijayawada', email='ravi@kumarwood.example', source='facebook',
+                 created_at=datetime.utcnow())])
+with le.connect() as conn:
+    lead_id = conn.execute(text('SELECT id FROM leads')).scalar()
+
+app = create_app('development'); app.config['WTF_CSRF_ENABLED'] = False
+owner = app.test_client()
+r = owner.post('/login', data={'password': 'console-pass-123', 'code': totp_code(SECRET, int(time.time() // 30))})
+ok('owner signs in as before (no username)', r.status_code == 302 and r.headers['Location'].endswith('/'))
+ok('owner: Requests and Team in the menu', '/requests' in owner.get('/').text and '/team' in owner.get('/').text)
+
+r = owner.post('/team', data={'name': 'Ravi Partner', 'username': 'ravi'})
+page = unescape(r.text)
+pw = re.search(r'Password: <span class="secret">([^<]+)</span>', page)
+ok('owner adds a member: a password shown once', r.status_code == 200 and pw and 'Authenticator' not in page)
+ok('…the list shows them; the details aren\'t shown again', 'ravi' in owner.get('/team').text
+   and pw.group(1) not in owner.get('/team').text)
+ok('…a bad or taken username refused', 'taken' in unescape(owner.post('/team', data={'name': 'X', 'username': 'ravi'}, follow_redirects=True).text)
+   and 'Username:' in unescape(owner.post('/team', data={'name': 'X', 'username': 'A b'}, follow_redirects=True).text))
+with app.app_context():
+    stored = db.session.execute(text("SELECT password_hash FROM public.console_members WHERE username = 'ravi'")).scalar()
+ok('…password stored hashed', pw.group(1) not in stored and stored.startswith(('pbkdf2', 'scrypt')))
+
+mem = app.test_client()
+r = mem.post('/login', data={'username': 'ravi', 'password': 'wrong'})
+ok('member: wrong password refused', 'Wrong username or password' in r.text)
+ok('…an unknown username refused', 'Wrong username or password' in app.test_client().post('/login', data={'username': 'nobody', 'password': pw.group(1)}).text)
+r = mem.post('/login', data={'username': 'ravi', 'password': pw.group(1)})
+ok('member: username + password (no code) → Requests', r.status_code == 302 and r.headers['Location'].endswith('/requests'))
+ok('…the owner still needs the code', 'Wrong password or code' in app.test_client().post('/login', data={'password': 'console-pass-123'}).text)
+
+t = mem.get('/requests').text
+ok('member sees the requests: name, phone, Call and WhatsApp, set up a trial', 'Kumar Woodcraft' in t and 'tel:+919876543210' in t
+   and 'wa.me/919876543210' in t and 'Set up their trial' in t)
+ok('…and only Requests in the menu (no Trials, Payments, Customers)', '>Payments<' not in t and '>Customers<' not in t
+   and '>Trials<' not in t and 'facebook' not in t)
+blocked = ['/', '/payments', '/customers', '/team', '/pricing', '/activity', '/features', '/partners', '/follow-ups',
+           '/usage', '/messages', '/calls']
+ok('…every other page sends them back to Requests', all(mem.get(u).status_code == 302
+   and mem.get(u).headers['Location'].endswith('/requests') for u in blocked))
+ok('…and can\'t post to owner actions', mem.post('/team', data={'name': 'Y', 'username': 'yyy'}).headers['Location'].endswith('/requests')
+   and mem.post('/features/self-serve', data={'on': '1'}).headers['Location'].endswith('/requests'))
+
+tomorrow = (datetime.utcnow() + timedelta(days=1, hours=6)).date().isoformat()
+r = mem.post(f'/requests/{lead_id}/follow-up', data={'status': 'demo_booked', 'next_on': tomorrow, 'note': 'Demo Saturday 11 am'})
+t = mem.get('/requests?view=open').text
+ok('member notes a follow-up: status, note, next call; it moves to In progress', r.status_code == 302
+   and 'Demo booked' in t and 'Demo Saturday 11 am' in t and 'ravi' in t)
+ok('…not due today, so not under Follow up today', 'Kumar Woodcraft' not in mem.get('/requests?view=due').text)
+ok('…a made-up status refused', 'Not saved' in unescape(mem.post(f'/requests/{lead_id}/follow-up', data={'status': 'x'},
+                                                             follow_redirects=True).text))
+
+r = mem.post('/trials', data={'lead_id': lead_id, 'name': 'Ravi Kumar', 'phone': '919876543210', 'company': 'Kumar Woodcraft',
+                              'slug': 'kumar-wood', 'days': '60', 'business_type': 'interiors'})
+ok('member sets up the trial after the demo (capped at 14 days)', r.status_code == 200 and 'kumar-wood' in r.text)
+with app.app_context():
+    a = db.session.execute(text("SELECT actor, detail FROM public.console_audit WHERE action = 'trial_create' ORDER BY id DESC")).first()
+ok('…Activity: done by ravi, 14 days', a and a[0] == 'ravi' and a[1].startswith('14 days'))
+ok('…the request shows Trial set up', 'Trial set up' in mem.get('/requests?view=trial').text)
+ok('owner: Activity shows who', '>ravi<' in owner.get('/activity').text and '>owner<' in owner.get('/activity').text)
+
+with app.app_context():
+    mid = db.session.execute(text("SELECT id FROM public.console_members WHERE username = 'ravi'")).scalar()
+owner.post(f'/team/{mid}/off')
+ok('owner switches them off: signed out at once, can\'t sign in', mem.get('/requests').headers['Location'].endswith('/login')
+   and 'Wrong username' in app.test_client().post('/login', data={'username': 'ravi', 'password': pw.group(1)}).text)
+owner.post(f'/team/{mid}/on')
+r = owner.post(f'/team/{mid}/new')
+pw2 = re.search(r'Password: <span class="secret">([^<]+)</span>', unescape(r.text))
+ok('new password: the old one stops working', pw2 and pw2.group(1) != pw.group(1)
+   and 'Wrong username' in app.test_client().post('/login', data={'username': 'ravi', 'password': pw.group(1)}).text)
+owner.post(f'/team/{mid}/remove')
+ok('owner removes them; their notes stay', 'ravi' not in owner.get('/team').text.split('<h2>Add someone</h2>')[0].split('<h2>Members</h2>')[1]
+   and 'Demo Saturday 11 am' in owner.get('/requests?view=all').text)

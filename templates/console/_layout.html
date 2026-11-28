@@ -101,9 +101,14 @@ code, .mono { font-family: ui-monospace, Menlo, monospace; }
 {% if qa_mode %}<div title="QA copy: built from the dev branch, its own database. Not the live site." style="position:fixed;left:8px;bottom:8px;z-index:2000;background:#e65100;color:#fff;font:700 12px/1 system-ui,sans-serif;padding:6px 9px;border-radius:6px;letter-spacing:.05em;pointer-events:none">QA</div>{% endif %}
 {% if session.get('console_at') %}
 <header class="top">
-  <a class="brand" href="{{ url_for('console.dashboard') }}">QuoteRoom <span>ops</span></a>
+  <a class="brand" href="{{ url_for('console.requests_page' if console_member else 'console.dashboard') }}">QuoteRoom <span>ops</span></a>
   {% set ep = request.endpoint or '' %}
+  {% if console_member %}
+  {% set main = [('console.requests_page', 'Requests', ['console.requests_page'])] %}
+  {% set more = [] %}
+  {% else %}
   {% set main = [('console.dashboard', 'Trials', ['console.dashboard', 'console.trial_detail']),
+                 ('console.requests_page', 'Requests', ['console.requests_page']),
                  ('console.calls_page', 'Sales calls', ['console.calls_page', 'console.calls_mode']),
                  ('console.followups_page', 'Follow-ups', ['console.followups_page', 'console.followups_queue']),
                  ('console.customers_list', 'Customers', ['console.customers_list', 'console.customer_detail', 'console.customer_reveal', 'console.customer_diagnose']),
@@ -111,12 +116,13 @@ code, .mono { font-family: ui-monospace, Menlo, monospace; }
                  ('console.payments', 'Payments', ['console.payments', 'console.payment_link', 'console.payment_link_create'])] %}
   {% set more = [('console.features_page', 'Features'), ('console.pricing_page', 'Pricing'), ('console.partners_page', 'Partner program'), ('console.announcements_page', 'Announcements'), ('console.email_compose', 'Email'),
                  ('console.messages_page', 'Messages'), ('console.tutorials', 'Tutorials'),
-                 ('console.updates', 'Updates'), ('console.activity', 'Activity')] %}
+                 ('console.updates', 'Updates'), ('console.team_page', 'Team'), ('console.activity', 'Activity')] %}
+  {% endif %}
   <nav class="main" aria-label="Console">
     {% for e, label, eps in main %}<a href="{{ url_for(e) }}" class="{{ 'on' if ep in eps }}">{{ label }}</a>{% endfor %}
   </nav>
   <details class="more">
-    <summary class="{{ 'on' if ep in more|map('first')|list }}">More</summary>
+    <summary class="{{ 'on' if ep in more|map('first')|list }}">{{ console_member.name.split(' ')[0] if console_member else 'More' }}</summary>
     <div class="menu">
       {% for e, label in more %}<a href="{{ url_for(e) }}" class="{{ 'on' if ep == e }}">{{ label }}</a>{% endfor %}
       <hr>

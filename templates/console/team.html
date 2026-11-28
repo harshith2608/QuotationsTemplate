@@ -1,0 +1,56 @@
+{% extends "console/_layout.html" %}
+{% block title %}Team{% endblock %}
+{% block content %}
+<h1>Team</h1>
+<p class="muted small">People who sign in to this console with their own username and password (no authenticator code).
+  They see <strong>only Requests</strong>: everyone who filled in the website's form, with WhatsApp and Call, their notes and
+  next-call dates, and <em>Set up their trial</em> (up to 14 days). They don't see trials, customers, payments, pricing,
+  usage, partners, messages or any setting. Everything they do shows in <a href="{{ url_for('console.activity') }}">Activity</a> with their username.</p>
+
+{% if shown %}
+<div class="card" style="border:2px solid var(--pine)">
+  <h2 style="margin-top:0">Sign-in details for {{ shown.name }}</h2>
+  <p class="small"><strong>Shown only now.</strong> Send them privately (not in a group). If lost, use <em>New password</em>.</p>
+  <div class="stack small">
+      <div>Console: <span class="mono">{{ shown.url }}</span></div>
+      <div>Username: <span class="secret">{{ shown.username }}</span></div>
+      <div>Password: <span class="secret">{{ shown.password }}</span></div>
+  </div>
+</div>
+{% endif %}
+
+<h2>Members</h2>
+{% if members %}
+<div class="card"><table>
+  <tr><th>Name</th><th>Username</th><th>Added</th><th>Last sign-in</th><th></th></tr>
+  {% for m in members %}
+  <tr>
+    <td>{{ m.name }}{% if not m.active %} <span class="badge b-other">switched off</span>{% endif %}</td>
+    <td class="mono">{{ m.username }}</td>
+    <td class="small">{{ m.created_at|ist }}</td>
+    <td class="small">{{ m.last_login_at|ist if m.last_login_at else 'never' }}</td>
+    <td><div class="item-actions">
+      <form method="post" action="{{ url_for('console.team_action', member_id=m.id, action='off' if m.active else 'on') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm" type="submit">{{ 'Switch off' if m.active else 'Switch on' }}</button></form>
+      <form method="post" action="{{ url_for('console.team_action', member_id=m.id, action='new') }}" onsubmit="return confirm('New password for {{ m.name }}? The old one stops working.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm" type="submit">New password</button></form>
+      <form method="post" action="{{ url_for('console.team_action', member_id=m.id, action='remove') }}" onsubmit="return confirm('Remove {{ m.name }}? Their notes on requests stay.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-danger" type="submit">Remove</button></form>
+    </div></td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted small">Nobody yet.</p>{% endif %}
+
+<h2>Add someone</h2>
+<form method="post" class="card row" style="align-items:flex-end">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="grow"><label>Their name</label><input name="name" required maxlength="80"></div>
+  <div class="grow"><label>Username <span class="muted small">(lowercase, e.g. ravi)</span></label>
+    <input name="username" required pattern="[a-z][a-z0-9._-]{2,29}" maxlength="30" autocapitalize="none"></div>
+  <button class="btn btn-primary" type="submit">Add and make a password</button>
+</form>
+{% endblock %}

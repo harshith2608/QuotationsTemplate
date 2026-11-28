@@ -28,8 +28,8 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 from urllib.parse import quote, urlencode
 
-from flask import (Blueprint, Response, abort, current_app, flash, has_request_context, redirect, render_template, request, session,
-                   url_for)
+from flask import (Blueprint, Response, abort, current_app, flash, g, has_request_context, redirect, render_template, request,
+                   session, url_for)
 from sqlalchemy import create_engine, text
 from werkzeug.security import check_password_hash
 
@@ -118,6 +118,8 @@ def ensure_tables():
     with db.engine.begin() as conn:
         for ddl in CONSOLE_DDL:
             conn.execute(text(ddl))
+    from . import console_team
+    console_team.ensure_tables()                  # team members, request follow-ups, Activity's "who"
     _tables_ready = True
 
 
@@ -125,10 +127,20 @@ def _client_ip():
     return (request.headers.get('X-Forwarded-For') or request.remote_addr or '').split(',')[0].strip()[:64]
 
 
+def _actor():
+    """Who is acting: a team member's username, 'owner', or None (the public pages, the cron)."""
+    if not has_request_context():
+        return None
+    m = getattr(g, 'console_member', None)
+    if m:
+        return m['username']
+    return 'owner' if session.get('console_at') and not session.get('console_member') else None
+
+
 def audit(action, target=None, detail=None):
     with db.engine.begin() as conn:
-        conn.execute(text('INSERT INTO public.console_audit (action, target, detail, ip) VALUES (:a, :t, :d, :ip)'),
-                     {'a': action, 't': target, 'd': detail, 'ip': _client_ip()})
+        conn.execute(text('INSERT INTO public.console_audit (action, target, detail, ip, actor) VALUES (:a, :t, :d, :ip, :w)'),
+                     {'a': action, 't': target, 'd': detail, 'ip': _client_ip(), 'w': _actor()})
 
 
 def _state(key):
@@ -169,9 +181,25 @@ def _session_tag():
 
 
 def _signed_in():
+    """The owner, or a team member who is still switched on (g.console_member is then set)."""
     t = session.get('console_at')
-    return (bool(t) and time.time() - t < SESSION_HOURS * 3600
-            and hmac.compare_digest(session.get('console_tag', ''), _session_tag()))
+    if not t or time.time() - t >= SESSION_HOURS * 3600:
+        return False
+    if session.get('console_member'):
+        from . import console_team
+        m = console_team.signed_in_member(session.get('console_member'), session.get('console_tag'))
+        g.console_member = m
+        return m is not None
+    return hmac.compare_digest(session.get('console_tag', ''), _session_tag())
+
+
+def is_member():
+    """Signed in as a team member (not the owner): they see only the requests and their follow-ups."""
+    return bool(getattr(g, 'console_member', None))
+
+
+def _home():
+    return url_for('console.requests_page') if is_member() else url_for('console.dashboard')
 
 
 def login_required(view):
@@ -179,8 +207,29 @@ def login_required(view):
     def wrapper(*args, **kwargs):
         if not _signed_in():
             return redirect(url_for('console.login'))
+        if is_member():
+            from . import console_team
+            if request.endpoint not in console_team.MEMBER_ENDPOINTS:
+                if request.endpoint != 'console.dashboard':
+                    flash('That page is for the owner only.', 'error')
+                return redirect(url_for('console.requests_page'))
         return view(*args, **kwargs)
     return wrapper
+
+
+def owner_only(view):
+    """For pages a team member must never reach, even if MEMBER_ENDPOINTS grew by mistake."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if is_member():
+            abort(403)
+        return view(*args, **kwargs)
+    return wrapper
+
+
+@console_bp.app_context_processor
+def _console_who():
+    return {'console_member': getattr(g, 'console_member', None)}
 
 
 @console_bp.before_app_request
@@ -209,11 +258,26 @@ def _headers(resp):
 @console_bp.route('/login', methods=['GET', 'POST'])
 def login():
     if _signed_in():
-        return redirect(url_for('console.dashboard'))
+        return redirect(_home())
     error = None
     if request.method == 'POST':
+        username = (request.form.get('username') or '').strip().lower()
         if _recent_failures() >= MAX_FAILURES:
             error = f'Too many failed attempts. Sign-in is locked for {LOCK_MINUTES} minutes.'
+        elif username:                                   # a team member (the owner leaves the username empty)
+            from . import console_team
+            m, why = console_team.check_login(username, request.form.get('password', ''))   # no code for members
+            if m:
+                session.clear()
+                session.permanent = True
+                session['console_at'] = time.time()
+                session['console_member'] = m['id']
+                session['console_tag'] = console_team.session_tag(m)
+                g.console_member = m
+                audit('login')
+                return redirect(url_for('console.requests_page'))
+            audit('login_failed', username[:80])
+            error = 'Wrong username or password.'
         else:
             pw_ok = check_password_hash(_env('CONSOLE_PASSWORD_HASH'), request.form.get('password', ''))
             if _two_factor():
@@ -233,7 +297,8 @@ def login():
             audit('login_failed')
             error = ('Wrong password or code.' if _two_factor() else 'Wrong password.') \
                 if not (pw_ok and counter is not None) else 'That code was already used. Wait for the next one.'
-    return render_template('console/login.html', error=error, two_factor=_two_factor())
+    return render_template('console/login.html', error=error, two_factor=_two_factor(),
+                           username=(request.form.get('username') or '') if request.method == 'POST' else '')
 
 
 @console_bp.route('/logout', methods=['POST'])
@@ -1361,11 +1426,13 @@ def create_trial():
                                 {'i': lead_id}).scalar()
         if done:
             flash(f'This request already has a trial: "{done}" (they may have set it up themselves from the email '
-                  'link). Here it is.', 'ok')
-            return redirect(url_for('console.trial_detail', slug=done))
+                  'link).' + ('' if is_member() else ' Here it is.'), 'ok')
+            return redirect(_home() if is_member() else url_for('console.trial_detail', slug=done))
     partner = _referral_for(lead_id, {'phone': phone}) if lead_id else None    # Partner program
     try:
         days = int(days)
+        if is_member():                           # a team member sets up trials of up to 14 days
+            days = max(1, min(days, 14))
         if partner and days == 7:                 # the referral's longer trial, unless you chose another length
             days = __import__('app.referrals', fromlist=['settings']).settings()['trial_days']
         t = ops.create_trial(slug, username, None, days, company=company, phone=phone, city=city, email=email,
@@ -1374,15 +1441,15 @@ def create_trial():
         with db.engine.connect() as conn:
             existing = conn.execute(text('SELECT status FROM public.tenants WHERE slug = :s'), {'s': slug}).scalar()
         if existing == 'active':
-            flash(f'"{slug}" is already a trial (here it is). For this request, choose another address name.', 'error')
-            return redirect(url_for('console.trial_detail', slug=slug))
+            flash(f'"{slug}" is already a trial. For this request, choose another address name.', 'error')
+            return redirect(_home() if is_member() else url_for('console.trial_detail', slug=slug))
         if existing:
             flash(f'Could not create trial: "{slug}" is taken by an app that is {existing} '
                   f'({"stopped half-way while being made: delete it on its page, then try again" if existing == "creating" else "see Customers"}).',
                   'error')
         else:
             flash(f'Could not create trial: {exc}', 'error')
-        return redirect(url_for('console.dashboard'))
+        return redirect(_home())
     if lead_id:
         _link_lead(lead_id, 'trial', t['slug'])
         _link_referral(partner, t['slug'], company, lead_id)
@@ -2112,7 +2179,7 @@ def delete_trial(slug):
 def dismiss_lead(lead_id):
     _link_lead(lead_id, 'dismissed')
     audit('lead_dismiss', f'lead #{lead_id}')
-    return redirect(url_for('console.dashboard'))
+    return redirect(request.form.get('next') if (request.form.get('next') or '').startswith('/requests') else _home())
 
 
 @console_bp.route('/leads/<int:lead_id>/restore', methods=['POST'])
@@ -2121,7 +2188,120 @@ def restore_lead(lead_id):
     with db.engine.begin() as conn:
         conn.execute(text('DELETE FROM public.console_lead_links WHERE lead_id = :i'), {'i': lead_id})
     audit('lead_restore', f'lead #{lead_id}')
-    return redirect(url_for('console.dashboard'))
+    return redirect(request.form.get('next') if (request.form.get('next') or '').startswith('/requests') else _home())
+
+
+# ── Website requests and their follow-ups (owner and team members: app/console_team.py) ─────────────────
+
+REQUEST_VIEWS = {'due': 'Follow up today', 'new': 'New', 'open': 'In progress', 'trial': 'Trial set up',
+                 'closed': 'Not interested', 'all': 'All'}
+
+
+@console_bp.route('/requests')
+@login_required
+def requests_page():
+    """Everyone who filled in the website's form: call or WhatsApp them, note how it went and when to call next, and
+    set up their trial after the demo. What a team member sees (and all they see)."""
+    from . import console_team, texts
+    leads = load_leads(500)
+    if leads is None:
+        return render_template('console/requests.html', leads=None, view='new', views=REQUEST_VIEWS, counts={})
+    notes = console_team.followups([l['id'] for l in leads])
+    today = (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
+    for l in leads:
+        l['notes'] = notes.get(l['id'], [])
+        last = l['notes'][0] if l['notes'] else None
+        l['status'] = last['status'] if last else 'new'
+        l['next_on'] = last['next_on'] if last else None
+        if l['link_status'] == 'trial':
+            l['view'] = 'trial'
+        elif l['link_status'] == 'dismissed' or l['status'] == 'not_interested':
+            l['view'] = 'closed'
+        elif not last:
+            l['view'] = 'new'
+        else:
+            l['view'] = 'open'
+        l['due'] = l['view'] in ('new', 'open') and (l['view'] == 'new' or (l['next_on'] is not None and l['next_on'] <= today))
+    counts = {v: sum(1 for l in leads if (l['due'] if v == 'due' else v == 'all' or l['view'] == v)) for v in REQUEST_VIEWS}
+    view = request.args.get('view') if request.args.get('view') in REQUEST_VIEWS else 'due'
+    shown = [l for l in leads if (l['due'] if view == 'due' else view == 'all' or l['view'] == view)]
+    if view in ('due', 'open'):                  # the longest-waiting first
+        shown.sort(key=lambda l: (l['next_on'] or date.min, l['created_at'] or datetime.min))
+    return render_template('console/requests.html', leads=shown, view=view, views=REQUEST_VIEWS, counts=counts,
+                           statuses=console_team.STATUSES, today=today, lead_wa=texts.get('lead_whatsapp')[1])
+
+
+@console_bp.route('/requests/<int:lead_id>/follow-up', methods=['POST'])
+@login_required
+def request_followup(lead_id):
+    from . import console_team
+    status = request.form.get('status', '')
+    next_on = request.form.get('next_on') or None
+    try:
+        console_team.add_followup(lead_id, _actor() or 'owner', status, request.form.get('note'), next_on)
+    except ValueError as exc:
+        flash(f'Not saved: {exc}', 'error')
+        return redirect(url_for('console.requests_page', view=request.form.get('view') or 'due'))
+    if status == 'not_interested':
+        _link_lead(lead_id, 'dismissed')
+    audit('lead_followup', f'lead #{lead_id}', console_team.STATUSES[status] + (f', next {next_on}' if next_on else ''))
+    flash('Saved.', 'ok')
+    return redirect(url_for('console.requests_page', view=request.form.get('view') or 'due') + f'#lead-{lead_id}')
+
+
+# ── Team: people who sign in with their own details (owner only) ─────────────
+
+@console_bp.route('/team', methods=['GET', 'POST'])
+@login_required
+@owner_only
+def team_page():
+    from . import console_team
+    shown = None
+    if request.method == 'POST':
+        username, name, errors = console_team.validate(request.form.get('username'), request.form.get('name'))
+        if not errors:
+            try:
+                mid, password = console_team.add(username, name)
+            except ValueError as exc:
+                errors = [str(exc)]
+        if errors:
+            for e in errors:
+                flash(e, 'error')
+            return redirect(url_for('console.team_page'))
+        audit('team_add', username, name)
+        shown = _sign_in_card(username, name, password)
+    return render_template('console/team.html', members=console_team.members(), shown=shown,
+                           endpoints=sorted(console_team.MEMBER_ENDPOINTS))
+
+
+def _sign_in_card(username, name, password):
+    return {'username': username, 'name': name, 'password': password,
+            'url': request.host_url.rstrip('/') + url_for('console.login')}
+
+
+@console_bp.route('/team/<int:member_id>/<action>', methods=['POST'])
+@login_required
+@owner_only
+def team_action(member_id, action):
+    from . import console_team
+    m = console_team.get(member_id)
+    if not m or action not in ('off', 'on', 'new', 'remove'):
+        abort(404)
+    if action in ('off', 'on'):
+        console_team.set_active(member_id, action == 'on')
+        audit('team_' + action, m['username'])
+        flash(f'{m["name"]} can {"sign in again" if action == "on" else "no longer sign in (signed out now)"}.', 'ok')
+    elif action == 'remove':
+        console_team.remove(member_id)
+        audit('team_remove', m['username'])
+        flash(f'{m["name"]} removed (signed out now). Their notes on requests stay.', 'ok')
+    else:
+        password = console_team.new_password(member_id)
+        audit('team_new_password', m['username'])
+        return render_template('console/team.html', members=console_team.members(),
+                               shown=_sign_in_card(m['username'], m['name'], password),
+                               endpoints=sorted(console_team.MEMBER_ENDPOINTS))
+    return redirect(url_for('console.team_page'))
 
 
 @console_bp.route('/tutorials')
@@ -2341,7 +2521,7 @@ def usage_refresh():
 @login_required
 def activity():
     with db.engine.connect() as conn:
-        rows = conn.execute(text('SELECT at, action, target, detail, ip FROM public.console_audit '
+        rows = conn.execute(text('SELECT at, action, target, detail, ip, actor FROM public.console_audit '
                                  'ORDER BY at DESC LIMIT 200')).mappings().all()
     return render_template('console/activity.html', rows=rows)
 
