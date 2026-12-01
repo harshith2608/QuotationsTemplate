@@ -2,7 +2,7 @@
 the sizes → remove / add a line → save, PDF → the same quotation on a laptop → Connect with us.
 
 The app is shown on a PHONE, from the screens recorded by tools/tutorials/templates_ad_screens.py. The voice-over is
-Azure's Indian English voice "Prabhat" (key in ~/.azure_speech_key, region Central India; generated once and kept in
+Azure's Indian English voice "Rehaan" (15% quicker) (key in ~/.azure_speech_key, region Central India; generated once and kept in
 ad-videos/vo-templates/). Each scene lasts as long as its line.
 
     python tools/ad_video/ad_templates_vo.py <workdir>          → ad-videos/ad-templates-9x16.mp4 (reels) and -4x5.mp4 (feed)
@@ -26,7 +26,9 @@ from static_ads import MUTED, OUT, PAPER, TAPE, background, brand, font, phone, 
 
 FPS = 30
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
-VOICE = 'en-IN-PrabhatNeural'
+VOICE = 'en-IN-RehaanNeural'
+RATE = '+15%'                 # Rehaan reads slowly; the owner wanted it quicker
+GAP_MS = 700
 REGION = 'centralindia'
 VO_DIR = os.path.join(OUT, 'vo-templates')
 
@@ -35,8 +37,8 @@ LINES = [
     ('intro', 'Meet QuoteRoom. Quotations for your interiors business, made in minutes.', 0.3),
     ('templates', 'Set up your templates once.', 2.2),
     ('pick', 'New quotation? Just pick one. Every room, item and rate is already filled in.', 0.3),
-    ('sizes', 'Type the sizes, and the amounts work themselves out.', 0.4),
-    ('edit', "Remove what you don't need. Add what you do.", 0.5),
+    ('sizes', 'Type the sizes, and the amounts work themselves out.', 0.8),
+    ('edit', "Remove what you don't need. Add what you do.", 0.9),
     ('save', "Save, and it's ready. A clean PDF to send on WhatsApp.", 0.4),
     ('laptop', 'Same quotation on your laptop too.', 0.4),
     ('end', 'QuoteRoom. Quotations in minutes, not hours. Connect with us at quote-room dot co dot in.', 1.0),
@@ -55,26 +57,52 @@ LAYOUTS = {
 # ── voice-over ──
 
 def voice_lines():
-    """[(wav path, seconds)] for LINES, made with Azure once."""
+    """[(wav path, seconds)] for LINES: the whole script read in ONE take (so it flows like one person talking), then
+    cut into lines at the pauses between them. Made with Azure once; made again when the script or voice changes."""
     os.makedirs(VO_DIR, exist_ok=True)
+    take = os.path.join(VO_DIR, 'take.wav')
+    spec = f'{VOICE}|{RATE}|' + '|'.join(t for _, t, _ in LINES)
+    if not (os.path.exists(take) and os.path.exists(take + '.txt') and open(take + '.txt').read() == spec):
+        key = open(os.path.expanduser('~/.azure_speech_key')).read().strip()
+        body = f'<break time="{GAP_MS}ms"/>'.join(t.replace('&', 'and') for _, t, _ in LINES)
+        ssml = (f'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-IN">'
+                f'<voice name="{VOICE}"><prosody rate="{RATE}">{body}</prosody></voice></speak>')
+        r = subprocess.run(['curl', '-s', '-o', take, '-w', '%{http_code}', '-X', 'POST',
+                            f'https://{REGION}.tts.speech.microsoft.com/cognitiveservices/v1',
+                            '-H', 'Ocp-Apim-Subscription-Key: ' + key, '-H', 'Content-Type: application/ssml+xml',
+                            '-H', 'X-Microsoft-OutputFormat: riff-48khz-16bit-mono-pcm', '-H', 'User-Agent: quoteroom-ads',
+                            '--data-binary', ssml], capture_output=True, text=True)
+        if r.stdout != '200':
+            sys.exit(f'Azure voice failed ({r.stdout})')
+        open(take + '.txt', 'w').write(spec)
+    with wave.open(take) as w:
+        rate = w.getframerate()
+        data = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+    # the pauses between lines: the longest quiet stretches (a line's own commas and full stops are shorter)
+    win = int(rate * 0.02)
+    loud = np.abs(data[:len(data) // win * win].reshape(-1, win).astype(float)).max(axis=1) > 600
+    gaps, start = [], None
+    for i, v in enumerate(loud):
+        if not v and start is None:
+            start = i
+        elif v and start is not None:
+            if start > 0:
+                gaps.append((i - start, start, i))
+            start = None
+    gaps = sorted(sorted(gaps, reverse=True)[:len(LINES) - 1], key=lambda g: g[1])
+    if len(gaps) != len(LINES) - 1:
+        sys.exit('Could not find the pauses between the lines')
+    cuts = [0] + [((a + b) // 2) * win for _, a, b in gaps] + [len(data)]
     out = []
-    for i, (_, text, _) in enumerate(LINES):
-        path = os.path.join(VO_DIR, f'{i}.wav')
-        meta = path + '.txt'
-        if not (os.path.exists(path) and os.path.exists(meta) and open(meta).read() == text):
-            key = open(os.path.expanduser('~/.azure_speech_key')).read().strip()
-            ssml = (f'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-IN">'
-                    f'<voice name="{VOICE}"><prosody rate="+6%">{text.replace("&", "and")}</prosody></voice></speak>')
-            r = subprocess.run(['curl', '-s', '-o', path, '-w', '%{http_code}', '-X', 'POST',
-                                f'https://{REGION}.tts.speech.microsoft.com/cognitiveservices/v1',
-                                '-H', 'Ocp-Apim-Subscription-Key: ' + key, '-H', 'Content-Type: application/ssml+xml',
-                                '-H', 'X-Microsoft-OutputFormat: riff-48khz-16bit-mono-pcm', '-H', 'User-Agent: quoteroom-ads',
-                                '--data-binary', ssml], capture_output=True, text=True)
-            if r.stdout != '200':
-                sys.exit(f'Azure voice failed ({r.stdout}) for: {text}')
-            open(meta, 'w').write(text)
-        with wave.open(path) as w:
-            out.append((path, w.getnframes() / w.getframerate()))
+    for i in range(len(LINES)):
+        path = os.path.join(VO_DIR, f'line-{i}.wav')
+        piece = data[cuts[i]:cuts[i + 1]]
+        nz = np.nonzero(np.abs(piece) > 300)[0]                      # trim the quiet ends
+        piece = piece[max(0, nz[0] - int(rate * 0.03)):nz[-1] + int(rate * 0.12)] if len(nz) else piece
+        with wave.open(path, 'wb') as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+            w.writeframes(piece.tobytes())
+        out.append((path, len(piece) / rate))
     return out
 
 
