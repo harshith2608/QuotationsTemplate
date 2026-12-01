@@ -35,7 +35,7 @@ VO_DIR = os.path.join(OUT, 'vo-templates')
 # (scene, spoken line, extra seconds after the line)
 LINES = [
     ('intro', 'Meet QuoteRoom. Quotations for your interiors business, made in minutes.', 0.3),
-    ('templates', 'Set up your templates once.', 2.2),
+    ('templates', 'Set up your templates once.', 0.7),
     ('pick', 'New quotation? Just pick one. Every room, item and rate is already filled in.', 0.3),
     ('sizes', 'Type the sizes, and the amounts work themselves out.', 0.8),
     ('edit', "Remove what you don't need. Add what you do.", 0.9),
@@ -304,12 +304,12 @@ def scenes(C, lines):
         img = C.new()
         C.heading(img, 'Set up your templates once', None, t, accent=TAPE)
         boxes = S['buttons']
-        marks = [(b, phase(t, 0.5 + i * 0.32, 0.7 + i * 0.32)) for i, b in enumerate(boxes)]
+        marks = [(b, phase(t, 0.15 + i * 0.2, 0.3 + i * 0.2)) for i, b in enumerate(boxes)]
         C.phone(img, S['img'](S['segs']['templates'][0]['png']), rise=ease(t / 0.5), marks=marks)
         if L['side']:                                     # their names, one by one, under the heading
             d = ImageDraw.Draw(img)
             for i, name in enumerate(TEMPLATE_NAMES):
-                a = phase(t, 0.5 + i * 0.32, 0.8 + i * 0.32)
+                a = phase(t, 0.15 + i * 0.2, 0.35 + i * 0.2)
                 if a > 0:
                     rich_text(d, (L['text_x'], 560 + i * 62 + int(14 * (1 - a))), name, 38,
                               'demi', tuple(int(v * a + 14 * (1 - a)) for v in PAPER))
