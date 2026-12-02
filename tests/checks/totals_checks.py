@@ -28,7 +28,7 @@ ok('dashboard KPI uses discounted totals', m and m.group(1) == f'{inr(py_sum, 0)
 l = c.get('/projects').text
 ok('list shows discounted total, not pre-discount', f'{inr(priya_final)}' in l and f'{inr(priya_gross)}' not in l)
 
-# Query budget: pages must not issue one query per room/item (N+1)
+# Query budget: pages must not issue one query per room/item (N+1). The quotation page: +1 for its expenses (admins)
 stmts = []
 with app.app_context():
     event.listen(db.engine, 'before_cursor_execute', lambda conn, cur, st, *a: stmts.append(st))
@@ -37,7 +37,7 @@ with app.app_context():
 # Settings are read once per request (branding.prefetch_common), materials/plywood "in use" in one query each, and
 # Reports loads every quotation's rooms and items (with their plywood) in a fixed number of queries.
 # (/projects: one more for the page's latest revisions, for its quotation numbers: 2026111801/Rev2)
-for url, budget in [(f'/projects/{priya.id}', 21), ('/projects', 13), ('/admin/dashboard', 10),
+for url, budget in [(f'/projects/{priya.id}', 22), ('/projects', 13), ('/admin/dashboard', 10),
                     (f'/projects/{priya.id}/edit', 15), ('/projects/new', 13), ('/admin/reports', 14),
                     ('/admin/rates', 13), ('/admin/settings', 8), ('/admin/costs', 11)]:
     c.get(url)                         # warm: one-time checks (does a new column exist yet?) aren't per-page cost
