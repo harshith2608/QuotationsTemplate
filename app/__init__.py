@@ -106,6 +106,8 @@ def create_app(config_name='default'):
         register_cli(app)
         return app
 
+    from .marketing import serve_cdn_copy
+    app.before_request_funcs.setdefault(None, []).insert(0, serve_cdn_copy)   # website: ad clicks get the CDN's copy
     app.before_request(tenancy.resolve_tenant)
     app.teardown_request(tenancy.release_tenant)
     from .profiles import apply_for_request

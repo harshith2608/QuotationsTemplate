@@ -150,29 +150,18 @@ def count_demo_use(response):
     return response
 
 
-# Marketing-site pages: a browser's first visit to any of them counts once (an anonymous "seen" cookie, no ID)
-SITE_PAGES = {'main.index', 'marketing.landing', 'marketing.tutorials_page', 'marketing.privacy', 'marketing.terms',
-              'marketing.free_trial'}
-SEEN_COOKIE = 'qr_seen'
-
-
 def count_site_visit(response):
-    """after_request hook (marketing deployment). The website's pages are kept by the CDN (marketing.cache_public_page),
-    so visits are counted by a script on the page instead: it posts /visit once per browser (see visit())."""
+    """after_request hook (marketing deployment): nothing to do. The website's pages are kept by the CDN
+    (marketing.cache_public_page) and visitors are counted by Vercel Web Analytics (see visit())."""
     return response
 
 
 @demo_bp.route('/visit', methods=['POST'])
 def visit():
-    """A browser's first visit to the website (the page's script, so bots that don't run it aren't counted). Already
-    counted: answered without touching the database, so it stays asleep."""
-    from .marketing import marketing_enabled
-    if not marketing_enabled() or request.cookies.get(SEEN_COOKIE) or _is_bot():
-        return '', 204
-    response = current_app.make_response(('', 204))
-    if count('site_visitors'):             # only mark the browser once it has been counted (not before the update)
-        response.set_cookie(SEEN_COOKIE, '1', max_age=2 * 365 * 24 * 3600, samesite='Lax', secure=request.is_secure)
-    return response
+    """Was the website's visit counter (one database write per new browser, which kept the database awake all day).
+    Visitors are now counted by Vercel Web Analytics (the page loads /_vercel/insights/script.js); this stays so
+    pages still held by the CDN with the old script get an answer, without touching the database."""
+    return '', 204
 
 
 def block_demo_writes():
