@@ -936,6 +936,13 @@ def view_project(project_id):
         'wa_number': billing.whatsapp_number(project.mobile),
         'email_ready': billing.email_ready(settings),
     }
+    from . import expenses as _exp
+    exp = None
+    if current_user.is_admin and _exp.ready():                 # money spent on the job: admins only
+        rows = _exp.for_project(project.id)
+        selling = billing.revenue_before_gst(project, invoice, billing.invoice_settings(settings))[0]
+        exp = {'rows': rows, 'categories': _exp.CATEGORIES, 'modes': _exp.MODES, 'today': _exp.today_ist(),
+               **_exp.summary(rows, total_paid, selling)}
     from .share import invoice_url
     invoice_links = {i.id: invoice_url(i) for i in all_invoices if i.status == 'issued'}
     latest_rev = q2c['history'][0][0] if q2c['history'] else None
@@ -958,7 +965,7 @@ def view_project(project_id):
                            total_paid=total_paid,
                            balance=balance,
                            amount_due=amount_due,
-                           q2c=q2c,
+                           q2c=q2c, exp=exp,
                            invoice_links=invoice_links,
                            settings=settings,
                            stage_history=project.stage_changes.all(),
@@ -1255,6 +1262,7 @@ def delete_project(project_id):
     __import__('app.pdf_choices', fromlist=['forget']).forget(project_id)
     __import__('app.photo_pages', fromlist=['forget']).forget(project_id)
     __import__('app.boms', fromlist=['forget_project']).forget_project(project_id)
+    __import__('app.expenses', fromlist=['delete_for']).delete_for(project_id)
     db.session.delete(project)
     db.session.commit()
     flash(f'Quotation for {project.customer_name} deleted.', 'success')
@@ -1296,6 +1304,44 @@ def delete_payment(project_id, payment_id):
     db.session.commit()
     flash('Payment record removed.', 'success')
     return redirect(url_for('projects.view_project', project_id=project_id))
+
+
+@projects_bp.route('/projects/<int:project_id>/expenses/add', methods=['POST'])
+@login_required
+@admin_required
+def add_expense(project_id):
+    Project.query.get_or_404(project_id)
+    from . import expenses as _exp
+    from .models import Expense
+    back = url_for('projects.view_project', project_id=project_id) + '#expenses'
+    if not _exp.ready():
+        flash('Expenses arrive with a database update. Please try again later.', 'warning')
+        return redirect(back)
+    fields, error = _exp.parse(request.form)
+    if error:
+        flash(error, 'danger')
+        return redirect(back)
+    db.session.add(Expense(project_id=project_id, recorded_by=current_user.id, **fields))
+    db.session.commit()
+    flash(f'Expense of ₹{inr(fields["amount"])} added.', 'success')
+    return redirect(back)
+
+
+@projects_bp.route('/projects/<int:project_id>/expenses/<int:expense_id>/delete', methods=['POST'])
+@login_required
+@admin_required
+def delete_expense(project_id, expense_id):
+    from . import expenses as _exp
+    from .models import Expense
+    if not _exp.ready():
+        abort(404)
+    expense = Expense.query.get_or_404(expense_id)
+    if expense.project_id != project_id:
+        abort(404)
+    db.session.delete(expense)
+    db.session.commit()
+    flash('Expense removed.', 'success')
+    return redirect(url_for('projects.view_project', project_id=project_id) + '#expenses')
 
 
 @projects_bp.route('/projects/<int:project_id>/payment-link', methods=['POST'])

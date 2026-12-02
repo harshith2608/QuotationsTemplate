@@ -18,6 +18,7 @@
   {% for label, value, sub, cls in [
       ('Won this year', rs(c.won_value), c.won ~ (' job · ' if c.won == 1 else ' jobs · ') ~ c.conversion ~ '% of quotes', 'text-dark'),
       ('Collected', rs(c.collected), 'payments received', 'text-success'),
+      ] + ([('Spent on jobs', rs(c.spent), 'expenses added', 'text-danger')] if r.has_expenses else []) + [
       ('Invoiced', rs(c.invoiced), (rs(c.gst) ~ ' GST') if c.gst else 'issued invoices', 'text-dark'),
       ('Estimated profit (before GST)', rs(c.profit) if c.profit_jobs else '—', (c.margin ~ '% margin') if c.margin is not none else 'add costs to see', 'text-success' if (c.profit or 0) >= 0 else 'text-danger'),
       ('To collect now', rs(r.outstanding), 'all balances due', 'text-danger')] %}
@@ -54,7 +55,7 @@
     <div class="d-flex gap-3 small mb-2"><span><span class="ki-rep-key" style="background:var(--ki-primary)"></span>Won</span>
       <span><span class="ki-rep-key bg-success"></span>Collected</span></div>
     <div class="table-responsive"><table class="table table-sm align-middle small mb-0 ki-rep-table">
-      <thead class="table-light"><tr><th>Month</th><th style="min-width:160px"></th><th class="text-end">Won{% if r.gst_on %} (incl. GST){% endif %}</th><th class="text-end">Collected</th><th class="text-end">Invoiced</th><th class="text-end">Est. profit (ex GST)</th></tr></thead>
+      <thead class="table-light"><tr><th>Month</th><th style="min-width:160px"></th><th class="text-end">Won{% if r.gst_on %} (incl. GST){% endif %}</th><th class="text-end">Collected</th>{% if r.has_expenses %}<th class="text-end">Spent</th>{% endif %}<th class="text-end">Invoiced</th><th class="text-end">Est. profit (ex GST)</th></tr></thead>
       <tbody>
       {% for m in r.months %}
         <tr class="{{ 'text-muted' if m.future }}">
@@ -64,6 +65,7 @@
             {% if m.collected %}<div class="ki-rep-bar bg-success mt-1" style="width:{{ (m.collected / r.max_month * 100)|round(1) }}%"></div>{% endif %}</td>
           <td class="text-end text-nowrap">{{ rs(m.won_value) if m.won_value else '—' }}</td>
           <td class="text-end text-nowrap">{{ rs(m.collected) if m.collected else '—' }}</td>
+          {% if r.has_expenses %}<td class="text-end text-nowrap">{{ rs(m.spent) if m.spent else '—' }}</td>{% endif %}
           <td class="text-end text-nowrap">{{ rs(m.invoiced) if m.invoiced else '—' }}</td>
           <td class="text-end text-nowrap">{{ rs(m.profit) if m.profit_jobs else '—' }}</td>
         </tr>
@@ -80,7 +82,7 @@
     <div class="table-responsive"><table class="table table-sm table-hover align-middle small mb-0 ki-rep-table">
       <thead class="table-light"><tr><th class="ps-3">Year</th><th class="text-end">Quotes</th><th class="text-end">Quoted value</th><th class="text-end">Won</th>
         <th class="text-end">Win rate</th><th class="text-end">Won value</th><th class="text-end">Invoiced</th><th class="text-end">GST</th>
-        <th class="text-end">Collected</th><th class="text-end pe-3">Est. profit (ex GST)</th></tr></thead>
+        <th class="text-end">Collected</th>{% if r.has_expenses %}<th class="text-end">Spent</th>{% endif %}<th class="text-end pe-3">Est. profit (ex GST)</th></tr></thead>
       <tbody>
       {% for fy, y in r.years %}
         <tr{% if fy == r.current_fy %} class="fw-semibold"{% endif %}>
@@ -88,11 +90,11 @@
           <td class="text-end">{{ y.made }}</td><td class="text-end text-nowrap">{{ rs(y.made_value) }}</td>
           <td class="text-end">{{ y.won }}</td><td class="text-end">{{ y.conversion }}%</td>
           <td class="text-end text-nowrap">{{ rs(y.won_value) }}</td><td class="text-end text-nowrap">{{ rs(y.invoiced) }}</td>
-          <td class="text-end text-nowrap">{{ rs(y.gst) }}</td><td class="text-end text-nowrap">{{ rs(y.collected) }}</td>
+          <td class="text-end text-nowrap">{{ rs(y.gst) }}</td><td class="text-end text-nowrap">{{ rs(y.collected) }}</td>{% if r.has_expenses %}<td class="text-end text-nowrap">{{ rs(y.spent) }}</td>{% endif %}
           <td class="text-end text-nowrap pe-3">{% if y.profit_jobs %}{{ rs(y.profit) }}{% if y.margin is not none %} <span class="text-muted">({{ y.margin }}%)</span>{% endif %}{% else %}—{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="10" class="text-center text-muted py-4">No quotations yet.</td></tr>
+        <tr><td colspan="{{ 11 if r.has_expenses else 10 }}" class="text-center text-muted py-4">No quotations yet.</td></tr>
       {% endfor %}
       {% set t = r.total %}
       {% if r.years %}
@@ -100,7 +102,7 @@
           <td class="ps-3">Till date</td><td class="text-end">{{ t.made }}</td><td class="text-end text-nowrap">{{ rs(t.made_value) }}</td>
           <td class="text-end">{{ t.won }}</td><td class="text-end">{{ t.conversion }}%</td><td class="text-end text-nowrap">{{ rs(t.won_value) }}</td>
           <td class="text-end text-nowrap">{{ rs(t.invoiced) }}</td><td class="text-end text-nowrap">{{ rs(t.gst) }}</td>
-          <td class="text-end text-nowrap">{{ rs(t.collected) }}</td>
+          <td class="text-end text-nowrap">{{ rs(t.collected) }}</td>{% if r.has_expenses %}<td class="text-end text-nowrap">{{ rs(t.spent) }}</td>{% endif %}
           <td class="text-end text-nowrap pe-3">{% if t.profit_jobs %}{{ rs(t.profit) }}{% if t.margin is not none %} <span class="text-muted">({{ t.margin }}%)</span>{% endif %}{% else %}—{% endif %}</td>
         </tr>
       {% endif %}

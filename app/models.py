@@ -532,6 +532,27 @@ class Payment(db.Model):
         return f'<Payment project={self.project_id} amount={self.amount}>'
 
 
+class Expense(db.Model):
+    """Money spent on a quotation's job: material, labour, transport… (app/expenses.py). Admins only. No relationship
+    on Project: the table arrives with a database update, so it's read and deleted through app/expenses.py."""
+    __tablename__ = 'expenses'
+    id          = db.Column(db.Integer, primary_key=True)
+    project_id  = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='CASCADE'), nullable=False, index=True)
+    spent_on    = db.Column(db.Date, nullable=False)
+    amount      = db.Column(EncryptedFloat, nullable=False)
+    category    = db.Column(db.String(30), nullable=False, default='Material')
+    paid_to     = db.Column(EncryptedText, nullable=True)
+    mode        = db.Column(db.String(20), nullable=True)            # Cash, UPI, Bank, Cheque, Card
+    note        = db.Column(EncryptedText, nullable=True)
+    recorded_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    recorded_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    recorder = db.relationship('User')
+
+    def __repr__(self):
+        return f'<Expense project={self.project_id} amount={self.amount}>'
+
+
 class PaymentLink(db.Model):
     """Tracks generated Razorpay payment links so webhooks can find the right project."""
     __tablename__ = 'payment_links'

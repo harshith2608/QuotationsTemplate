@@ -4,6 +4,7 @@ Business reports for admins: by Indian financial year (April–March), all time,
 - Quotations made: by the date they were created.
 - Won: quotations that reached Confirmed (or later) and weren't cancelled, by the date they were confirmed.
 - Invoiced / GST: issued invoices by invoice date. Collected: payments by the date recorded.
+- Spent: expenses on jobs (app/expenses.py) by the date spent.
 - Estimated profit: won quotations priced with today's costs (Admin → Costs & profit), or the cost typed on a line
   (app/item_costs.py).
 - Values are what the customer pays: with GST when the business shows GST on quotations (app/quote_gst.py), so
@@ -29,7 +30,7 @@ def fy_bounds(fy):
 
 def _blank():
     return {'made': 0, 'made_value': 0.0, 'won': 0, 'won_value': 0.0, 'invoiced': 0.0, 'gst': 0.0,
-            'collected': 0.0, 'profit': 0.0, 'cost': 0.0, 'revenue': 0.0, 'profit_jobs': 0, 'missing_costs': 0}
+            'collected': 0.0, 'spent': 0.0, 'profit': 0.0, 'cost': 0.0, 'revenue': 0.0, 'profit_jobs': 0, 'missing_costs': 0}
 
 
 def build(today=None):
@@ -126,11 +127,23 @@ def build(today=None):
         for b in targets:
             b['collected'] += pay.amount
 
+    from . import expenses
+    has_expenses = False
+    if ids and expenses.ready():
+        from .models import Expense
+        for e in Expense.query.filter(Expense.project_id.in_(ids)):
+            has_expenses = True
+            y, fy = bucket(e.spent_on)
+            targets = [y, total] + ([months.setdefault((e.spent_on.year, e.spent_on.month), _blank())]
+                                    if fy == current_fy else [])
+            for b in targets:
+                b['spent'] += e.amount
+
     for b in list(years.values()) + list(months.values()) + [total]:
         decided = b['made']
         b['conversion'] = round(b['won'] / decided * 100, 1) if decided else 0.0
         b['margin'] = round(b['profit'] / b['revenue'] * 100, 1) if b['profit_jobs'] and b['revenue'] else None
-        for k in ('made_value', 'won_value', 'invoiced', 'gst', 'collected', 'profit', 'cost', 'revenue'):
+        for k in ('made_value', 'won_value', 'invoiced', 'gst', 'collected', 'spent', 'profit', 'cost', 'revenue'):
             b[k] = round(b[k], 2)
 
     # Current financial year: months April → March, and a projection to 31 March
@@ -168,6 +181,6 @@ def build(today=None):
     return {
         'today': today, 'current_fy': current_fy, 'current': cur, 'months': month_rows, 'max_month': max_month,
         'years': sorted(years.items(), reverse=True), 'total': total, 'projection': projection,
-        'outstanding': round(outstanding, 2), 'has_costs': has_costs, 'gst_on': quote_gst.enabled(),
+        'outstanding': round(outstanding, 2), 'has_costs': has_costs, 'has_expenses': has_expenses, 'gst_on': quote_gst.enabled(),
     }
 
