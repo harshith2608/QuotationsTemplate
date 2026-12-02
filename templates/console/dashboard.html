@@ -175,7 +175,7 @@
     {% for label, k in [('Today', 'today'), ('Last 7 days', 'week'), ('Last 30 days', 'month')] %}
     {% set t = demo_stats[k] %}
     <tr><td>{{ label }}</td>
-      <td><strong>{{ t.site_visitors if demo_stats.visitors_ready else '—' }}</strong></td>
+      <td><strong>{% if not demo_stats.visitors_ready %}—{% elif t.site_visitors is none %}<span class="muted" title="Vercel → your website project → Analytics">In Vercel</span>{% else %}{{ t.site_visitors }}{% endif %}</strong></td>
       <td><strong>{{ t.starts }}</strong>{{ pct(t.pct.starts) }}</td>
       <td>{% if demo_stats.steps_ready %}{{ t.sample_pdfs }}{{ pct(t.pct.sample_pdfs) }}{% else %}—{% endif %}</td>
       <td>{% if demo_stats.steps_ready %}{{ t.tried }}{{ pct(t.pct.tried) }}{% else %}—{% endif %}</td>
@@ -199,7 +199,8 @@
     Bots and link previews are left out. % for the demo and trial requests is of site visitors; for the rest, of demo
     visitors. The demo opens on a sample quotation: "Saw the sample PDF" is its PDF, "Started their own" opened Make your
     own, "Opened their PDF" is the PDF of a quotation they made (before 28 Oct 2026 it counted any PDF opened in the
-    demo). Days are UTC.{% if demo_stats.started %} Counting since {{ demo_stats.started.strftime('%d %b %Y') }}.{% endif %}{% if not demo_stats.visitors_ready %} Site visitors are counted after the next database
+    demo). Days are UTC. From 2 Dec 2026 site visitors are counted in Vercel (your website project → Analytics), so
+    the website no longer wakes the database for them; here they show "In Vercel" or —.{% if demo_stats.started %} Counting since {{ demo_stats.started.strftime('%d %b %Y') }}.{% endif %}{% if not demo_stats.visitors_ready %} Site visitors are counted after the next database
     update (Updates → Update all).{% endif %}{% if not demo_stats.steps_ready %} The sample PDF and Started their own
     are counted after the next database update (Updates → Update all).{% endif %}</p>
   {% endif %}

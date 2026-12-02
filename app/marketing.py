@@ -75,7 +75,7 @@ def _context():
         contact_email=_env('MARKETING_CONTACT_EMAIL'),
         business_address=_env('MARKETING_ADDRESS'),
         jurisdiction=_env('MARKETING_JURISDICTION'),
-        legal_updated=_env('MARKETING_LEGAL_UPDATED', '24 November 2026'),
+        legal_updated=_env('MARKETING_LEGAL_UPDATED', '2 December 2026'),
         wa_number=wa_number,
         wa_display=_display_number(wa_number),
         meta_pixel_id=re.sub(r'\D', '', _env('META_PIXEL_ID')),
@@ -94,6 +94,7 @@ def _context():
         ai_plans=ai_plans(), plan_names=plan_names(price_data), plan_values=pricing.prices(price_data),
         pricing=pricing, price_data=price_data, **_shown_plans(price_data),
         refer=_refer_settings(),           # the console's Partner program: the Partner code box on the trial form
+        vercel_analytics=bool(os.environ.get('VERCEL')),   # visitors counted by Vercel Web Analytics (no cookie, no database)
     )
 
 
@@ -196,6 +197,48 @@ def cache_public_page(response):
             and not getattr(current_user, 'is_authenticated', False)):
         response.headers['Cache-Control'] = f'public, max-age=0, s-maxage={CDN_SECONDS}, stale-while-revalidate=86400'
     return response
+
+
+# Ad clicks arrive with their own ?fbclid=… / ?utm_…, and the CDN keeps one copy per full address, so each click
+# missed it and the page was built again from the database (waking it for 5 minutes, ~100 times a day). These pages
+# are the same whatever the query says (the trial form reads utm_ in the browser), so such a request is answered
+# with the CDN's copy of the plain address instead (fetched over HTTPS: a cache hit, no database).
+QUERY_FREE_PAGES = {'main.index', 'marketing.landing', 'marketing.tutorials_page', 'marketing.privacy',
+                    'marketing.terms'}
+CDN_COPY_HEADER = 'X-QR-Cdn-Copy'
+CDN_COPY_TIMEOUT = 4
+
+
+def _fetch_cdn_copy(url):
+    """(body, content type) of the CDN's copy of url, or None."""
+    import urllib.request
+    req = urllib.request.Request(url, headers={CDN_COPY_HEADER: '1', 'Accept': 'text/html',
+                                               'User-Agent': 'QuoteRoom-cdn-copy'})
+    with urllib.request.urlopen(req, timeout=CDN_COPY_TIMEOUT) as r:
+        if r.status != 200:
+            return None
+        return r.read(3_000_000), r.headers.get('Content-Type') or 'text/html; charset=utf-8'
+
+
+def serve_cdn_copy():
+    """before_request, first of all (website only): a public page asked for with a query string, by a browser with no
+    session → the CDN's copy of the same page without it. Anything unusual → None (the page is built as before)."""
+    if (request.method != 'GET' or not request.query_string or request.endpoint not in QUERY_FREE_PAGES
+            or request.headers.get(CDN_COPY_HEADER) or not marketing_enabled()):
+        return None
+    if current_app.config.get('SESSION_COOKIE_NAME', 'session') in request.cookies or 'remember_token' in request.cookies:
+        return None                              # may be signed in: their page is built for them
+    from . import qa
+    host = request.host.split(':')[0].lower()
+    if qa.enabled() or host in ('localhost', '127.0.0.1') or not host:
+        return None                              # QA's key page would answer instead; locally there is no CDN
+    try:
+        got = current_app.config.get('CDN_COPY_FETCH', _fetch_cdn_copy)(f'https://{request.host}{request.path}')
+    except Exception:
+        return None
+    if not got or not got[0]:
+        return None
+    return Response(got[0], status=200, content_type=got[1])
 
 
 def cdn_session_interface():

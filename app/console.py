@@ -426,6 +426,8 @@ def load_demo_stats(days=30):
     rows = sorted(by_day.values(), key=lambda r: r['day'], reverse=True)
     for r in rows:
         r.setdefault('site_visitors', None)
+        if not r['site_visitors']:
+            r['site_visitors'] = None                  # 0: since 2 Dec 2026 visitors are counted in Vercel Web Analytics
         r.setdefault('sample_pdfs', None)              # the guide's steps: a later update
         r.setdefault('tried', None)
         r['requests'] = requests_by_day.get(r['day'], 0)
@@ -434,6 +436,8 @@ def load_demo_stats(days=30):
     def total(n):
         picked = [r for r in rows if r['day'] > today - timedelta(days=n)]
         out = {k: sum(r[k] or 0 for r in picked) for k in keys}
+        if any(r['site_visitors'] is None for r in picked):
+            out['site_visitors'] = None                # some of these days are only in Vercel Web Analytics
         out['pct'] = {k: (round(out[k] / out['site_visitors'] * 100) if out['site_visitors'] else None)
                       for k in ('starts', 'requests')}
         out['pct'].update({k: (round(out[k] / out['starts'] * 100) if out['starts'] else None)

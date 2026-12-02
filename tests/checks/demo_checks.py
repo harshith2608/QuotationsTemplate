@@ -148,24 +148,24 @@ app2 = make(DEMO_MODE='1')
 ok('no CRON_SECRET → reset disabled', app2.test_client().get('/demo/reset', headers={'Authorization': 'Bearer '}).status_code == 404)
 
 
-# Website visitors (marketing deployment): the page's script posts /visit; a browser's first visit counts once, bots
-# don't; the pages themselves are kept by the CDN and don't count (so the database can sleep)
+# Website visitors (marketing deployment): counted by Vercel Web Analytics, not the database (the old /visit answers
+# without touching it, for pages the CDN still holds with the old script)
 appm = make(DEMO_MODE='1', MARKETING_SITE='1')
 with appm.app_context():
     DemoStat.query.delete(); db.session.commit()
-b1, b2 = appm.test_client(), appm.test_client()
+b1 = appm.test_client()
 page = b1.get('/', headers=UA)
-ok('the home page has the counting script', '/visit' in page.text and not page.headers.get('Set-Cookie'))
+ok('the home page no longer posts /visit, and sets no cookie', '/visit' not in page.text and not page.headers.get('Set-Cookie'))
+ok('off Vercel: no Vercel Analytics script', '/_vercel/insights/script.js' not in page.text)
+os.environ['VERCEL'] = '1'
+ok('on Vercel: the Vercel Analytics script', '/_vercel/insights/script.js' in b1.get('/privacy', headers=UA).text)
+os.environ.pop('VERCEL')
 r = b1.post('/visit', headers=UA)
-b1.get('/tutorials', headers=UA); b1.post('/visit', headers=UA); b1.post('/visit', headers=UA)   # same browser again
-b2.get('/privacy', headers=UA); b2.post('/visit', headers=UA)                                     # another browser
-appm.test_client().post('/visit', headers={'User-Agent': 'Googlebot/2.1'})                         # bots
-appm.test_client().post('/visit', headers={'User-Agent': 'facebookexternalhit/1.1'})
 with appm.app_context():
-    st = DemoStat.query.one()
-    ok(f'site visitors: 2 browsers counted once each, no bots ({st.site_visitors}); cookie has no ID',
-       st.site_visitors == 2 and r.status_code == 204 and 'qr_seen=1' in r.headers.get('Set-Cookie', ''))
-ok('privacy policy explains the site\'s own counting cookie', 'qr_seen' in b1.get('/privacy', headers=UA).text)
+    ok('/visit: 204, nothing counted, no cookie', r.status_code == 204 and DemoStat.query.count() == 0
+       and 'Set-Cookie' not in r.headers)
+t = b1.get('/privacy', headers=UA).text
+ok('privacy policy explains Vercel Web Analytics, not the old cookie', 'Vercel Web Analytics' in t and 'qr_seen' not in t)
 
 # The database sleeps: public pages are kept by the CDN; unknown addresses and counted browsers don't read it
 from sqlalchemy import event as _event
@@ -185,7 +185,28 @@ nf = fresh.get('/wp-login.php', headers=UA)
 ok('a bot\'s unknown address: plain 404, no database, kept by the CDN', nf.status_code == 404 and _q[0] == 0
    and 's-maxage' in nf.headers.get('Cache-Control', ''))
 _q[0] = 0
-ok('a counted browser\'s /visit doesn\'t touch the database', b1.post('/visit', headers=UA).status_code == 204 and _q[0] == 0)
+ok('/visit doesn\'t touch the database', b1.post('/visit', headers=UA).status_code == 204 and _q[0] == 0)
+
+# Ad clicks (?fbclid=… / ?utm_…): answered with the CDN's copy of the plain address, without the database
+_fetched = []
+appm.config['CDN_COPY_FETCH'] = lambda url: (_fetched.append(url) or (b'<html>cdn copy</html>', 'text/html; charset=utf-8'))
+H = dict(UA, Host='www.quote-room.co.in')
+for u in ('/?fbclid=IwAR123&utm_source=facebook', '/privacy?fbclid=x', '/landingpage?utm_campaign=templates'):
+    _q[0] = 0; _fetched.clear()
+    r = fresh.get(u, headers=H)
+    ok(f'{u}: the CDN copy of {u.split("?")[0]}, no database', r.status_code == 200 and r.data == b'<html>cdn copy</html>'
+       and _q[0] == 0 and _fetched == ['https://www.quote-room.co.in' + u.split('?')[0]] and 'Set-Cookie' not in r.headers)
+_fetched.clear()
+ok('the trial form page reads its query (plan, ref): built as before', 'cdn copy' not in fresh.get('/free-trial?plan=1m', headers=H).text and not _fetched)
+ok('no query: built as before (the CDN already holds it)', 'cdn copy' not in fresh.get('/', headers=H).text and not _fetched)
+ok('the copy\'s own request is never copied again', 'cdn copy' not in fresh.get('/?a=1', headers=dict(H, **{'X-QR-Cdn-Copy': '1'})).text)
+ok('localhost: built as before (no CDN there)', 'cdn copy' not in fresh.get('/?fbclid=1', headers=UA).text)
+sc = appm.test_client(); sc.set_cookie('session', 'x', domain='www.quote-room.co.in')
+ok('a browser with a session: built for them', 'cdn copy' not in sc.get('/?fbclid=1', headers=H).text)
+appm.config['CDN_COPY_FETCH'] = lambda url: (_ for _ in ()).throw(OSError('timeout'))
+r = fresh.get('/?fbclid=2', headers=H)
+ok('the CDN can\'t be reached: built as before', r.status_code == 200 and 'cdn copy' not in r.text and 'QuoteRoom' in r.text)
+appm.config.pop('CDN_COPY_FETCH')
 signed = appm.test_client()
 with signed.session_transaction() as sess:
     sess['_user_id'] = '1'; sess['_fresh'] = True
@@ -193,13 +214,6 @@ _sr = signed.get('/', headers=UA)
 ok('a signed-in page isn\'t kept by the CDN, and keeps Vary: Cookie', 's-maxage' not in _sr.headers.get('Cache-Control', '')
    and 'Cookie' in _sr.headers.get('Vary', ''))
 ok('app pages aren\'t kept either', 's-maxage' not in fresh.get('/login', headers=UA).headers.get('Cache-Control', ''))
-with appm.app_context():
-    db.session.execute(__import__('sqlalchemy').text('ALTER TABLE demo_stats DROP COLUMN site_visitors')); db.session.commit()
-b3 = appm.test_client()
-r = b3.post('/visit', headers=UA)
-ok('before the update that adds site visitors: site works, no cookie set (counted later)',
-   b3.get('/', headers=UA).status_code == 200 and r.status_code == 204 and 'qr_seen' not in r.headers.get('Set-Cookie', ''))
-
 
 # Before the database update adds demo_stats: the demo works, nothing is counted
 from sqlalchemy import text as _text
