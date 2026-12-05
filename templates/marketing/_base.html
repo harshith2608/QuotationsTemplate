@@ -129,6 +129,8 @@ header.nav { position: sticky; top: 0; padding-top: env(safe-area-inset-top, 0px
   border-radius: 0 0 14px 14px; }
 .hero-video video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; background: #f4f5fa; object-fit: cover; }
 .hero-video video::-webkit-media-controls-start-playback-button { display: none !important; -webkit-appearance: none; }
+.hero-video video { pointer-events: none; }   /* taps go to the page (which starts it if the phone blocked autoplay), never to the player */
+.hero-video video::-webkit-media-controls { display: none !important; }
 @media (max-width: 600px) { .hero-video video { aspect-ratio: 4 / 3; } }
 @media (max-width: 560px) { .hero-video .laptop { padding: 6px 6px 0; border-radius: 12px 12px 3px 3px; } .hero-video .laptop::after { height: 9px; margin: 0 -12px; } }
 .hero-video figcaption { margin-top: .8rem; font-size: .92rem; color: var(--muted); }

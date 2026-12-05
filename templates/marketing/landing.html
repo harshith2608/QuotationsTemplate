@@ -33,7 +33,8 @@
            The longer walkthrough with the customer's side stays on YouTube, linked below (no YouTube scripts here). -->
       <figure class="hero-video">
         <div class="laptop">
-          <video class="demo-loop" autoplay muted loop playsinline preload="auto"
+          <video class="demo-loop" autoplay muted loop playsinline preload="auto" disablepictureinpicture disableremoteplayback
+                 controlslist="nodownload nofullscreen noremoteplayback" tabindex="-1"
                  poster="{{ asset_url('video/quoteroom-demo.jpg') }}" data-phone-poster="{{ asset_url('video/quoteroom-demo-phone.jpg') }}"
                  aria-label="{{ product }} demo: log in, start a quotation from a template, type the sizes, save and open the PDF">
             <source src="{{ asset_url('video/quoteroom-demo-phone.mp4') }}" type="video/mp4" media="(max-width: 600px)">
@@ -330,20 +331,17 @@ document.querySelectorAll('.tier-switch button').forEach(b => b.addEventListener
   document.querySelectorAll('.tier-switch button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   document.querySelector('.tier-ai-note').hidden = !ai;
 }));
-// The demo loop: plays by itself while it's on screen. Phones get the taller (4:3) cut. Some phones refuse to
+// The demo loop: plays by itself, always (also with Reduce Motion on: the owner wants it just playing). Phones get the taller (4:3) cut. Some phones refuse to
 // autoplay (e.g. an iPhone in Low Power Mode): then it starts on the visitor's first touch anywhere on the page.
 document.querySelectorAll('video.demo-loop').forEach(v => {
   v.muted = true; v.defaultMuted = true;
   if (window.matchMedia('(max-width: 600px)').matches && v.dataset.phonePoster) v.poster = v.dataset.phonePoster;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); v.controls = true; return; }
-  let onScreen = true;
-  const play = () => { if (!onScreen || !v.paused) return; const p = v.play(); if (p && p.catch) p.catch(() => {}); };
-  ['touchend', 'click', 'keydown'].forEach(e => document.addEventListener(e, play, { passive: true }));
+  v.controls = false;                       // never the player's buttons: it just plays
+  // never paused once playing: a phone that blocked autoplay would block a restart too
+  const play = () => { if (!v.paused) return; const p = v.play(); if (p && p.catch) p.catch(() => {}); };
+  ['touchstart', 'touchend', 'click', 'scroll', 'keydown'].forEach(e => document.addEventListener(e, play, { passive: true }));
   v.addEventListener('canplay', play);
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(es => es.forEach(e => { onScreen = e.isIntersecting; onScreen ? play() : v.pause(); }),
-                             { threshold: 0.25 }).observe(v);
-  } else play();
+  play();
 });
 (function () {
   'use strict';

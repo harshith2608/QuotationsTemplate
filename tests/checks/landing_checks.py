@@ -22,7 +22,7 @@ ok('display number formatted', '+91 98765 43210' in t)
 ok('product name applied everywhere', 'QuoteRoom' not in t and t.count('Sitequote') >= 8 and 'Sitequote%2012-month' in t)
 ok('demo at the top: silent looping laptop video, served from the site, with a poster; no YouTube player on the page',
    'class="demo-loop" autoplay muted loop playsinline' in t and 'video/quoteroom-demo.mp4?v=' in t
-   and 'video/quoteroom-demo-phone.mp4?v=' in t and 'media="(max-width: 600px)"' in t
+   and 'video/quoteroom-demo-phone.mp4?v=' in t and 'v.controls = true' not in t and 'v.pause()' not in t and 'media="(max-width: 600px)"' in t
    and 'video/quoteroom-demo.jpg?v=' in t and t.index('class="hero-video"') < t.index('id="try"') and '<iframe' not in t)
 ok('the 1-minute walkthrough is a plain link to YouTube', 'href="https://www.youtube.com/watch?v=cJgZoWVaB80"' in t)
 v = c.get('/static/video/quoteroom-demo.mp4')
