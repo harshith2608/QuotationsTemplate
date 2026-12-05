@@ -66,30 +66,60 @@ class SiteRecorder(Recorder):
             except Exception:
                 box = None
             if box:
-                cam = ((box['x'] + box['width'] / 2) * DPR, (box['y'] + box['height'] / 2) * DPR, self.look[1])
+                zoom = self.look[1]
+                cx, cy = (box['x'] + box['width'] / 2) * DPR, (box['y'] + box['height'] / 2) * DPR
+                # keep the element's left edge (e.g. the item name) in view when it is wider than the camera
+                half = SW / zoom / 2
+                left = box['x'] * DPR - 24 * DPR
+                if cx - half > left:
+                    cx = max(half, left + half)
+                cam = (cx, cy, zoom)
         elif self.look:
             cam = (SW / 2, SH / 2, self.look[1])
         super()._snap(caption, hold, tap)
         self.items[-1]['cam'] = cam
 
-    def pdf_pages(self, data, caption):
-        """The PDF open in a browser viewer: the first page, then a smooth scroll down it."""
+    @staticmethod
+    def _page_caption(text):
+        t = ' '.join(text.split())
+        if 'Prepared for' in t:
+            return 'Opens with your cover page'
+        if t.startswith('About'):
+            return 'About your firm'
+        if 'Next steps' in t:
+            return 'Next steps, and a thank-you'
+        found = [label for key, label in (('Payment', 'Payment terms'), ('Material Specification', 'Material specifications'),
+                                          ('Important Notes', 'Important notes'), ('Terms', 'Terms'),
+                                          ('Delivery', 'Delivery'))
+                 if key.lower() in t.lower()]
+        if found and 'CUSTOMER QUOTATION' not in t:
+            return ', '.join(found[:3])
+        return 'Every room and item, priced'
+
+    def pdf_pages(self, data):
+        """The PDF open in a browser viewer, every page scrolled through (cover, About us, the quotation, payment
+        terms, specifications, notes, Next steps), each with a caption from what is on it."""
         import fitz
         doc = fitz.open(stream=data, filetype='pdf')
-        pg = doc[0]
-        k = (SW * 0.72) / pg.rect.width
-        pix = pg.get_pixmap(matrix=fitz.Matrix(k, k))
-        full = Image.frombytes('RGB', (pix.width, pix.height), pix.samples)
-        travel = max(0, full.height + 80 - SH)
-        stops = [0] * 1 + [int(travel * ease(i / 24)) for i in range(1, 25)]
-        for i, top in enumerate(stops):
-            canvas = Image.new('RGB', (SW, SH), (82, 86, 89))
-            canvas.paste(full, ((SW - full.width) // 2, 40 - top))
-            path = os.path.join(self.dir, f'{len(self.items):04d}-pdf.png')
-            canvas.save(path)
-            hold = 1.8 if i == 0 else (2.4 if i == len(stops) - 1 else 1 / FPS * 2)
-            self.items.append({'png': path, 'hold': hold, 'caption': caption, 'tap': None,
-                               'cam': (SW / 2, SH * 0.42, 1.25), 'pdf': True})
+        for n, pg in enumerate(doc):
+            caption = self._page_caption(pg.get_text())
+            k = (SW * 0.72) / pg.rect.width
+            pix = pg.get_pixmap(matrix=fitz.Matrix(k, k))
+            full = Image.frombytes('RGB', (pix.width, pix.height), pix.samples)
+            bottom = max([b[3] for b in pg.get_text('blocks')] or [pg.rect.height])       # no scrolling into blank paper
+            full = full.crop((0, 0, full.width, min(full.height, int((bottom + 36) * k))))
+            travel = max(0, full.height + 80 - SH)
+            steps = 20 if n < 3 or caption != 'Every room and item, priced' else 12
+            stops = [int(travel * ease(i / steps)) for i in range(steps + 1)]
+            for i, top in enumerate(stops):
+                canvas = Image.new('RGB', (SW, SH), (82, 86, 89))
+                canvas.paste(full, ((SW - full.width) // 2, 40 - top))
+                path = os.path.join(self.dir, f'{len(self.items):04d}-pdf.png')
+                canvas.save(path)
+                hold = 1.1 if i == 0 else (0.8 if i == len(stops) - 1 else 2 / FPS)
+                self.items.append({'png': path, 'hold': hold, 'caption': caption, 'tap': None,
+                                   'cam': (SW / 2, SH * 0.45, 1.25), 'pdf': True})
+        self.items[-1]['hold'] = 1.8
 
 
 def ease(x):
@@ -147,14 +177,14 @@ def record(base, work, password_file):
         # ── type the sizes ──
         k = ik('Living Room', 'TV Unit')
         row = page.locator(f'#item_row_{k}')
-        rec.aim(row, 1.7)
+        rec.aim(row, 1.5)
         rec.scroll_to(row, 'Type the sizes', offset=260, steps=8)
         rec.type(page.locator(f'#boq_{k}_lft'), '6', 'Type the sizes', per_frame=1, hold=0.2)
         rec.type(page.locator(f'#boq_{k}_lin'), '6', 'Type the sizes', per_frame=1, hold=0.2)
         rec.type(page.locator(f'#boq_{k}_wft'), '7', 'The amount works itself out', per_frame=1, hold=1.4)
         k2 = ik('Living Room', 'Wall Paneling')
         row2 = page.locator(f'#item_row_{k2}')
-        rec.aim(row2, 1.7)
+        rec.aim(row2, 1.5)
         rec.type(page.locator(f'#boq_{k2}_lft'), '10', 'The amount works itself out', per_frame=1, hold=0.2)
         rec.type(page.locator(f'#boq_{k2}_wft'), '8', 'The amount works itself out', per_frame=1, hold=1.0)
         quick('Living Room', 'Safety Door', {'boq_IK_lft': 3, 'boq_IK_wft': 7})
@@ -163,7 +193,7 @@ def record(base, work, password_file):
         # ── remove what isn't needed ──
         k = ik('Living Room', 'Mandir')
         row = page.locator(f'#item_row_{k}')
-        rec.aim(row, 1.7)
+        rec.aim(row, 1.5)
         rec.scroll_to(row, "Remove what you don't need", offset=300, steps=4)
         rec.tap(page.locator(f'#item_row_{k} .btn-remove-item'), "Remove what you don't need", hold=0.9, after_hold=0.9)
 
@@ -177,7 +207,7 @@ def record(base, work, password_file):
         rec.type(name, 'crock', 'Add what you do', per_frame=1, hold=0.4)
         rec.tap(page.locator('.ki-ac-dropdown li', has_text='Crockery Unit').first, 'Add what you do', hold=0.6, after_hold=0.3)
         new_ik = name.get_attribute('id').replace('item_name_', '')
-        rec.aim(page.locator(f'#item_row_{new_ik}'), 1.7)
+        rec.aim(page.locator(f'#item_row_{new_ik}'), 1.5)
         rec.type(page.locator(f'#boq_{new_ik}_lft'), '4', 'Add what you do', per_frame=1, hold=0.2)
         rec.type(page.locator(f'#boq_{new_ik}_wft'), '7', 'Add what you do', per_frame=1, hold=1.1)
 
@@ -215,7 +245,7 @@ def record(base, work, password_file):
             pdf_btn.scroll_into_view_if_needed()
             rec._snap('Open the PDF', 1.0, tap=rec._centre(pdf_btn))
         data = page.request.get(f'{base}/projects/{pid}/pdf/customer').body()
-        rec.pdf_pages(data, 'A clean PDF, ready to send on WhatsApp')
+        rec.pdf_pages(data)
         rec.save()
         browser.close()
     print('recorded', len(rec.items), 'shots in', out)
