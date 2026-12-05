@@ -8,6 +8,7 @@ from app import plan as P
 from app.models import Item, Project, Room
 
 os.environ.pop('WORKSHOP', None)
+os.environ.pop('MATERIAL_LIST', None)
 ok = lambda label, cond: print(('PASS ' if cond else 'FAIL ') + label)
 app = create_app('development'); app.config['WTF_CSRF_ENABLED'] = False
 c = app.test_client(); c.post('/login', data={'username': 'demo-admin', 'password': 'demo1234'})
@@ -86,10 +87,40 @@ v = c.get(f'/projects/{pid}').text
 ok('the quotation page has a Cut list button', f'/projects/{pid}/cut-list' in v)
 t = c.get(f'/projects/{pid}/cut-list').text
 ok('cut list (full): parts with sizes, what to buy with cost, file and order', 'Side' in t and '2438.4 × 600' in t
-   and 'Material cost' in t and f'/projects/{pid}/cut-list.csv' in t and 'Send order' in t and 'On the Workshop plan.' not in t)
+   and 'Cost with labour' in t and f'/projects/{pid}/cut-list.csv' in t and 'Send order' in t and 'On the Workshop plan.' not in t)
 r = c.get(f'/projects/{pid}/cut-list.csv')
 ok('cutting file downloads', r.status_code == 200 and r.mimetype == 'text/csv' and b'Wardrobe' in r.data)
 ok('order opens WhatsApp', c.get(f'/projects/{pid}/cut-list/order').headers.get('Location', '').startswith('https://wa.me/?text='))
+# ── The material list and profit use the cut list ──
+os.environ['MATERIAL_LIST'] = '1'
+from app import material_list as ML
+with app.app_context():
+    ML.seed()
+    p = db.session.get(Project, pid)
+    lines = ML.build(p, p.rooms_with_items())
+    bd = cutlist.project_breakdown(p)
+    by = {l['name']: l for l in lines}
+    cut = [l for l in lines if l['source'].startswith('Cut list:')]
+    board = bd['boards'][0]
+    ok('material list: the designed wardrobe brings its cut list (sheets per board, hinges in Hardware)',
+       by.get(board['name'], {}).get('quantity') == board['sheets'] and by.get('Hinges (soft-close)', {}).get('category') == 'Hardware'
+       and by['Hinges (soft-close)']['quantity'] == next(h['qty'] for h in bd['hardware'] if h['name'].startswith('Hinge')))
+    ok('…and the per-sqft rules skip it (they still cover the other lines)',
+       all('Wardrobe' not in l['source'] for l in lines if l not in cut) and any('Sofa Wall' in l['source'] for l in lines))
+    sig_before = ML.signature(p)
+    pr = billing.profit(p)
+    total = sum(c['cost']['total'] for c in bd['cabinets'])
+    ok('profit: the designed line costs its cut list (material + other costs + labour)', pr and pr['cut_list'] == 1
+       and pr['cost'] >= round(total, 2) - 1 and 'Wardrobe' not in ' '.join(pr['missing']))
+    ok('…per unit shares add up to the job', abs(total - bd['full_cost']) < 1 and bd['labour'] > 0)
+    its['Wardrobe'] = Item.query.join(Item.room).filter(Room.project_id == pid, Item.name == 'Wardrobe').first()
+    its['Wardrobe'].cost_price = 900.0; db.session.commit()
+    pr2 = billing.profit(db.session.get(Project, pid))
+    ok('a cost typed on the line wins over the cut list', pr2['cut_list'] == 0 and pr2['own'] == 1)
+    its['Wardrobe'].cost_price = None; db.session.commit()
+ok('the material list page says designed items come from their cut list', 'exact sheets and hardware' in c.get(f'/projects/{pid}/materials').text)
+v2 = c.get(f'/projects/{pid}').text
+ok('the quotation\'s profit says the designed item uses its cut list', 'use its cut list' in v2 or 'uses its cut list' in v2)
 st = staff.get(f'/projects/{pid}/cut-list')
 ok('staff: no costs on the cut list (or no access to the quotation)', st.status_code == 403 or 'Material cost' not in st.text)
 chk = c.post('/workshop/check', json={'width': 900, 'height': 600, 'design': {'type': 'Kitchen Base', 'depth': 560,
@@ -124,6 +155,11 @@ ok('trial: designing still works (the form has the designer)', 'id="designModal"
 ok('trial: no cutting file, no order', c.get(f'/projects/{pid}/cut-list.csv').status_code == 403
    and c.get(f'/projects/{pid}/cut-list/order').status_code == 403)
 with app.app_context():
+    p = db.session.get(Project, pid)
+    ok('trial: the material list uses the rules, profit doesn\'t use the cut list',
+       not any(l['source'].startswith('Cut list:') for l in ML.build(p, p.rooms_with_items()))
+       and not (billing.profit(p) or {}).get('cut_list'))
+with app.app_context():
     P.save_plan('1y_ai', P.today() - timedelta(days=1), P.today() + timedelta(days=300)); db.session.commit()
 ok('AI plan: locked too', 'On the Workshop plan.' in c.get(f'/projects/{pid}/cut-list').text)
 with app.app_context():
@@ -133,3 +169,4 @@ ok('Workshop plan: everything', 'On the Workshop plan.' not in c.get(f'/projects
 with app.app_context():
     P.save_plan(None, None, None); db.session.commit()
 os.environ.pop('WORKSHOP', None)
+os.environ.pop('MATERIAL_LIST', None)

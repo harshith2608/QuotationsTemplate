@@ -10,6 +10,8 @@ Built from the quotation's lines:
   * BOQ lines: by the rules made for that line (1 bag of putty for every 100 sqft of Painting), in place of the line;
     a BOQ line with no rules goes on as it is (quantity and unit); lump sums are left out. Typical starting rules are
     added once for BOQ lines with a usual name (painting, tiles, gypsum ceiling, electrical points: BOQ_STARTERS).
+  * designed lines (Workshop plan, app/cutlist.py): what their cut list needs, exactly (sheets per board, laminate,
+    edge band, hardware), in place of the rules for those lines.
 Lines with the same name and unit add up; quantities from rules round up to whole units (sheets, rolls…).
 
 Groups are the business's own (add, rename, remove). A fitting or BOQ line goes to the group the business last put it
@@ -367,8 +369,17 @@ def signature(project, rooms=None):
     for room in (rooms if rooms is not None else project.rooms_with_items()):
         for i in room.item_list:
             rows.append([room.name, i.name, i.item_type, i.wood_type, i.work_type, round(i.area or 0, 3),
-                         round(i.quantity or 0, 3), i.unit_text if i.is_boq else '', plywood.item_plywood(i) or ply])
+                         round(i.quantity or 0, 3), i.unit_text if i.is_boq else '', plywood.item_plywood(i) or ply]
+                        + ([d] if (d := _design(i)) else []))      # (only designed lines: older lists stay as they are)
     return hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+
+
+def _design(item):
+    """A line's design when the list uses its cut list (Workshop plan), else None."""
+    from . import cutlist, workshop
+    if item.is_fitting or not (workshop.ready() and workshop.full()):
+        return None
+    return cutlist.design_of(item)
 
 
 def _qty(value, up):
@@ -410,9 +421,31 @@ def build(project, rooms=None):
         if source not in line['sources']:
             line['sources'].append(source)
 
+    # designed lines: their cut list, for the whole job at once (sheets are shared), in place of the rules
+    designed = [(room.name, i) for room in rooms for i in room.item_list if _design(i)]
+    if designed:
+        from . import cutlist
+        bd = cutlist.breakdown([cutlist.Cabinet.from_item(i, r) for r, i in designed], cutlist.load_settings())
+        src = 'Cut list: ' + source_text([f'{i.name} ({r})' for r, i in designed])
+        for b in bd['boards']:
+            name = clean_text(b['name'], NAME_MAX)
+            group = group_for(name, guess_group(name, 'Wood', names))
+            if group:
+                add(f'cut|{name.lower()}|sheets', 'rule', group, name, b['sheets'], 'sheets', src)
+        for x in bd['laminate'] + bd['hardware']:
+            name = clean_text(x['name'], NAME_MAX)
+            unit = x.get('unit') or 'sheets'
+            hw = x in bd['hardware'] and not name.startswith('Edge band')
+            group = group_for(name, lower.get('hardware' if hw else 'wood') or guess_group(name, 'Other', names))
+            if group:
+                add(f'cut|{name.lower()}|{unit}', 'rule', group, name, x.get('qty', x.get('sheets')), unit, src)
+    skip = {id(i) for _, i in designed}
+
     for room in rooms:
         for i in room.item_list:
             source = f'{i.name} ({room.name})'
+            if id(i) in skip:
+                continue
             if i.is_boq:
                 if ((i.unit if boq.ready() else '') or '') == boq.LUMP_SUM:
                     continue

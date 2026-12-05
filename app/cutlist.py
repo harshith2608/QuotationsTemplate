@@ -98,6 +98,8 @@ DEFAULTS = {
     'laminate': {'outer_price': 1600, 'inner_price': 700, 'sheet_length': 2440, 'sheet_width': 1220,
                  'edge_band_per_m': 12, 'wastage_board': 12, 'wastage_laminate': 10, 'wastage_edge': 10},
     'hardware': {'hinge': 120, 'handle': 150, 'channel_pair': 450, 'leg': 40, 'bracket': 60, 'rod': 350},
+    # a designed line's cost (profit): material from the cut list + other costs (glue, screws…) + labour
+    'costing': {'labour_per_sqft': 280, 'misc_pct': 6},
     'types': [
         {'name': 'Wardrobe', 'top': 'Full', 'drawers': 'Internal', 'legs': 0, 'brackets': 0},
         {'name': 'Kitchen Base', 'top': 'Rails', 'drawers': 'Front', 'legs': 4, 'brackets': 0},
@@ -137,13 +139,19 @@ def _g(v):
 
 
 def load_settings():
-    """The business's Workshop settings, with defaults filled in."""
+    """The business's Workshop settings, with defaults filled in (read once per request)."""
+    from flask import g, has_app_context
+    if has_app_context() and '_ws_settings' in g:
+        return g._ws_settings
     from .models import AppSetting
     try:
         saved = json.loads(AppSetting.get(SETTINGS_KEY, '') or '{}')
     except (TypeError, ValueError):
         saved = {}
-    return merge(saved if isinstance(saved, dict) else {})
+    out = merge(saved if isinstance(saved, dict) else {})
+    if has_app_context():
+        g._ws_settings = out
+    return out
 
 
 def merge(saved):
@@ -151,7 +159,7 @@ def merge(saved):
     for k in ('boards', 'types'):
         if isinstance(saved.get(k), list) and saved[k]:
             s[k] = saved[k]
-    for k in ('roles', 'laminate', 'hardware', 'construction'):
+    for k in ('roles', 'laminate', 'hardware', 'costing', 'construction'):
         if isinstance(saved.get(k), dict):
             s[k].update(saved[k])
     if isinstance(saved.get('depths'), dict):
@@ -161,7 +169,10 @@ def merge(saved):
 
 
 def save_settings(data):
+    from flask import g, has_app_context
     from .models import AppSetting
+    if has_app_context():
+        g.pop('_ws_settings', None)
     data = {k: v for k, v in data.items() if k != 'rules'}
     AppSetting.set(SETTINGS_KEY, json.dumps(data))
 
@@ -210,6 +221,7 @@ def settings_from_form(form):
     for k in ('sheet_length', 'sheet_width'):
         lam[k] = lam[k] or DEFAULTS['laminate'][k]
     hw = {k: max(0, _num(form.get(f'hw_{k}')) or 0) for k, _, _ in HARDWARE}
+    costing = {k: max(0, _num(form.get(f'k_{k}')) or 0) for k in DEFAULTS['costing']}
     types, depths = [], {}
     for name, top, dr, legs, br, depth in zip(form.getlist('t_name'), form.getlist('t_top'), form.getlist('t_drawers'),
                                               form.getlist('t_legs'), form.getlist('t_brackets'), form.getlist('t_depth')):
@@ -236,8 +248,8 @@ def settings_from_form(form):
     con['hinge_rules'] = rules or [list(x) for x in CUT_DEFAULTS['hinge_rules']]
     if not con['carcass_thk']:
         con['carcass_thk'] = CUT_DEFAULTS['carcass_thk']
-    return {'boards': boards, 'roles': roles, 'laminate': lam, 'hardware': hw, 'types': types, 'depths': depths,
-            'construction': con}, errors
+    return {'boards': boards, 'roles': roles, 'laminate': lam, 'hardware': hw, 'costing': costing, 'types': types,
+            'depths': depths, 'construction': con}, errors
 
 
 def type_of(settings, name):
@@ -666,10 +678,57 @@ def breakdown(cabinets, settings):
     hw_cost = sum(h['cost'] for h in hardware)
     material = boards_cost + lam_cost + hw_cost
     front_sqft = round(tot('front_sqft'), 2)
-    return dict(cabinets=cabs, parts=parts, boards=boards, laminate=laminate, hardware=hardware,
-                unknown_materials=unknown, boards_cost=boards_cost, lam_cost=lam_cost, hw_cost=hw_cost,
-                material=material, front_sqft=front_sqft, per_sqft=material / front_sqft if front_sqft else 0,
-                part_count=sum(p['qty'] for p in parts), sheet_count=sum(b['sheets'] for b in boards))
+    co = settings.get('costing') or {}
+    misc = material * (co.get('misc_pct') or 0) / 100
+    labour = front_sqft * (co.get('labour_per_sqft') or 0)
+    out = dict(cabinets=cabs, parts=parts, boards=boards, laminate=laminate, hardware=hardware,
+               unknown_materials=unknown, boards_cost=boards_cost, lam_cost=lam_cost, hw_cost=hw_cost,
+               material=material, misc=misc, labour=labour, full_cost=material + misc + labour,
+               front_sqft=front_sqft, per_sqft=material / front_sqft if front_sqft else 0,
+               part_count=sum(p['qty'] for p in parts), sheet_count=sum(b['sheets'] for b in boards))
+    _share_costs(out, cabinets, settings)
+    return out
+
+
+def _share_costs(bd, cabinets, settings):
+    """Each cabinet's share of the cost (cab['cost']: material, misc, labour, total): boards, laminate and edge band
+    by its parts' area and edge length (sheets are bought for the whole job), hardware by its own counts."""
+    lam, hw, co = settings['laminate'], settings['hardware'], settings.get('costing') or {}
+    per_m2 = {b['name']: b['cost'] / b['area'] for b in bd['boards'] if b['area']}
+    lam_rate = {x['name'][:5]: x['cost'] / x['area'] for x in bd['laminate'] if x['area']}   # 'Outer' / 'Inner'
+    edge = next((h for h in bd['hardware'] if h['name'].startswith('Edge band')), None)
+    edge_total = sum(p['edge_m'] for p in bd['parts'])
+    edge_rate = edge['cost'] / edge_total if edge and edge_total else 0
+    for c, cb in zip(bd['cabinets'], cabinets):
+        ps = c['parts']
+        boards = sum(p['area'] * per_m2.get(p['material'], 0) for p in ps)
+        front = sum(p['area'] for p in ps if p['kind'] == 'Front')
+        carcass = sum(p['area'] for p in ps if p['kind'] == 'Carcass')
+        exposed = c['H'] * c['D'] * c['n'] * min(2, _i(getattr(cb, 'exposed_sides', 0))) / 1e6
+        laminate = (front + exposed) * lam_rate.get('Outer', 0) + (front + 2 * carcass) * lam_rate.get('Inner', 0)
+        hardware = (c['hinges'] * (hw.get('hinge') or 0) + c['handles'] * (hw.get('handle') or 0)
+                    + c['channels'] * (hw.get('channel_pair') or 0) + c['legs'] * (hw.get('leg') or 0)
+                    + c['brackets'] * (hw.get('bracket') or 0) + c['rods'] * (hw.get('rod') or 0))
+        material = boards + laminate + hardware + sum(p['edge_m'] for p in ps) * edge_rate
+        misc = material * (co.get('misc_pct') or 0) / 100
+        labour = c['front_sqft'] * (co.get('labour_per_sqft') or 0)
+        c['cost'] = {'material': round(material, 2), 'misc': round(misc, 2), 'labour': round(labour, 2),
+                     'total': round(material + misc + labour, 2)}
+
+
+def line_costs(rooms, settings=None):
+    """{item id: its cost from the cut list (material + other costs + labour, ₹)} for the designed lines of a
+    quotation that have no cost typed on them. Only on the Workshop plan (workshop.full())."""
+    from . import workshop
+    if not (workshop.ready() and workshop.full()):
+        return {}
+    pairs = [(r.name, i) for r in rooms for i in r.item_list
+             if not i.is_fitting and i.own_cost is None and design_of(i)]
+    if not pairs:
+        return {}
+    settings = settings or load_settings()
+    bd = breakdown([Cabinet.from_item(i, room) for room, i in pairs], settings)
+    return {i.id: c['cost']['total'] for (_, i), c in zip(pairs, bd['cabinets'])}
 
 
 def project_breakdown(project, settings=None):

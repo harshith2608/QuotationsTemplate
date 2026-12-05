@@ -63,6 +63,18 @@
 </div></div>
 
 <div class="card shadow-sm border-0 mb-3"><div class="card-body">
+  <h6 class="fw-bold">Labour and other costs</h6>
+  <p class="small text-muted mb-2">For your profit: a designed item's cost is its boards, laminate, edge band and hardware,
+    plus these. A cost typed on a quotation line still wins. Never shown to customers.</p>
+  <div class="row g-2">
+    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="k_labour_per_sqft">Labour, ₹ per sqft of front</label>
+      <input class="form-control form-control-sm" id="k_labour_per_sqft" name="k_labour_per_sqft" value="{{ s.costing.labour_per_sqft }}" inputmode="decimal"></div>
+    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="k_misc_pct">Other costs (glue, screws…), % of material</label>
+      <input class="form-control form-control-sm" id="k_misc_pct" name="k_misc_pct" value="{{ s.costing.misc_pct }}" inputmode="decimal"></div>
+  </div>
+</div></div>
+
+<div class="card shadow-sm border-0 mb-3"><div class="card-body">
   <h6 class="fw-bold">Kinds of cabinet</h6>
   <p class="small text-muted mb-2">Chosen when designing an item. <em>Rails</em>: two top rails instead of a full top (under a counter).
     <em>Drawers on the face</em>: drawer fronts show (kitchen base); <em>behind doors</em>: inside a wardrobe.</p>

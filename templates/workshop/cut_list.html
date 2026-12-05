@@ -57,13 +57,14 @@
 <div class="row g-2 mb-3">
   {% set tiles = [('Designed items', bd.cabinets|length), ('Front area', units.area(bd.front_sqft))] %}
   {% if full %}{% set tiles = tiles + [('Parts to cut', bd.part_count), ('Board sheets', bd.sheet_count)] %}{% endif %}
-  {% if full and show_cost %}{% set tiles = tiles + [('Material cost', '₹' ~ (bd.material|inr(0)))] %}{% endif %}
+  {% if full and show_cost %}{% set tiles = tiles + [('Cost with labour', '₹' ~ (bd.full_cost|inr(0)))] %}{% endif %}
   {% for label, value in tiles %}
   <div class="col-6 col-md"><div class="card shadow-sm border-0 h-100"><div class="card-body py-2">
     <div class="small text-muted">{{ label }}</div><div class="fs-5 fw-bold">{{ value }}</div></div></div></div>
   {% endfor %}
 </div>
-{% if full and show_cost and bd.front_sqft %}<p class="small text-muted mt-n2">Boards, laminate and hardware: ₹{{ (bd.per_sqft * (1 if units.area_label() == 'sqft' else 10.7639))|inr(0) }} per {{ units.area_label() }} of front. Labour not included.</p>{% endif %}
+{% if full and show_cost and bd.front_sqft %}<p class="small text-muted mt-n2">Boards, laminate and hardware: ₹{{ (bd.per_sqft * (1 if units.area_label() == 'sqft' else 10.7639))|inr(0) }} per {{ units.area_label() }} of front.
+  Each designed item's cost goes into the quotation's profit (a cost typed on the line wins).</p>{% endif %}
 
 <div class="card shadow-sm border-0 mb-3 {{ '' if full else 'ws-locked' }}"><div class="card-body">
   <h6 class="fw-bold">What to buy</h6>
@@ -85,7 +86,11 @@
         {% if show_cost %}<td class="text-end">₹{{ h.rate|inr(0) }}</td><td class="text-end">₹{{ h.cost|inr(0) }}</td>{% endif %}</tr>
     {% endfor %}
     </tbody>
-    {% if full and show_cost %}<tfoot><tr class="fw-bold"><td colspan="3">Material cost</td><td class="text-end">₹{{ bd.material|inr(0) }}</td></tr></tfoot>{% endif %}
+    {% if full and show_cost %}<tfoot>
+      <tr class="fw-bold"><td colspan="3">Material cost</td><td class="text-end">₹{{ bd.material|inr(0) }}</td></tr>
+      <tr><td colspan="3">Other costs (glue, screws…) {{ '%g'|format(settings.costing.misc_pct) }}%</td><td class="text-end">₹{{ bd.misc|inr(0) }}</td></tr>
+      <tr><td colspan="3">Labour, ₹{{ '%g'|format(settings.costing.labour_per_sqft) }} per sqft of front</td><td class="text-end">₹{{ bd.labour|inr(0) }}</td></tr>
+      <tr class="fw-bold"><td colspan="3">Cost with labour</td><td class="text-end">₹{{ bd.full_cost|inr(0) }}</td></tr></tfoot>{% endif %}
   </table></div>
   {% if full %}<p class="small text-muted mb-0">Sheets are worked out from the parts' area plus wastage. Your cutting software may fit them in fewer.</p>{% endif %}
   </div>
@@ -116,7 +121,8 @@
             <td class="small">{{ p.material }}</td><td class="small">{{ p.edge or '–' }}</td></tr>
         {% endfor %}
         </tbody></table></div>
-      {% if full %}<div class="small text-muted">{{ c.parts|sum(attribute='qty') }} parts{% if c.hinges %} · {{ c.hinges }} hinges{% endif %}{% if c.handles %} · {{ c.handles }} handles{% endif %}{% if c.channels %} · {{ c.channels }} pair{{ 's' if c.channels > 1 }} of drawer channels{% endif %}{% if c.legs %} · {{ c.legs }} legs{% endif %}{% if c.rods %} · {{ c.rods }} hanging rod{{ 's' if c.rods > 1 }}{% endif %}</div>{% endif %}
+      {% if full %}<div class="small text-muted">{{ c.parts|sum(attribute='qty') }} parts{% if c.hinges %} · {{ c.hinges }} hinges{% endif %}{% if c.handles %} · {{ c.handles }} handles{% endif %}{% if c.channels %} · {{ c.channels }} pair{{ 's' if c.channels > 1 }} of drawer channels{% endif %}{% if c.legs %} · {{ c.legs }} legs{% endif %}{% if c.rods %} · {{ c.rods }} hanging rod{{ 's' if c.rods > 1 }}{% endif %}</div>
+      {% if show_cost and c.cost %}<div class="small mt-1"><strong>Cost ₹{{ c.cost.total|inr(0) }}</strong> <span class="text-muted">(material ₹{{ c.cost.material|inr(0) }}, other ₹{{ c.cost.misc|inr(0) }}, labour ₹{{ c.cost.labour|inr(0) }})</span></div>{% endif %}{% endif %}
       </div>
       {% if not full %}{{ locked(c.parts|sum(attribute='qty') ~ ' parts to cut, with sizes and edge band') }}{% endif %}
     </div>

@@ -865,7 +865,12 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
     costs = costs if costs is not None else cost_rates()
     rooms = rooms if rooms is not None else project.rooms_with_items()
     own = sum(1 for r in rooms for i in r.item_list if i.own_cost is not None)   # costs typed on lines (item_costs)
-    if not costs and not own:
+    from . import cutlist
+    try:
+        designed = cutlist.line_costs(rooms)          # designed lines (Workshop plan): their cut list's cost
+    except Exception:
+        designed = {}
+    if not costs and not own and not designed:
         return None
     from . import plywood
     project_ply = plywood.project_plywood(project)
@@ -874,6 +879,8 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
         for i in room.item_list:
             if i.own_cost is not None:                      # your cost typed on this line wins
                 total_cost += (i.quantity or 0) * i.own_cost if i.is_fixed else i.area * i.own_cost
+            elif i.id in designed:                          # then the cut list: material + other costs + labour
+                total_cost += designed[i.id]
             elif i.is_fixed:
                 c = costs.get(('line', i.name.lower())) if i.is_boq else None
                 if c is not None and i.finish:              # Century Bond, Acrylic…: their extra cost
@@ -897,4 +904,5 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
     profit_ = round(selling - total_cost, 2)
     return {'selling': selling, 'quoted': project.final_total, 'gst_removed': gst_removed,
             'invoiced': invoice is not None, 'cost': round(total_cost, 2), 'profit': profit_,
-            'margin': round(profit_ / selling * 100, 1) if selling else 0.0, 'missing': missing, 'own': own}
+            'margin': round(profit_ / selling * 100, 1) if selling else 0.0, 'missing': missing, 'own': own,
+            'cut_list': len(designed)}

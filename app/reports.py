@@ -53,6 +53,9 @@ def build(today=None):
         from . import item_costs
         if item_costs.ready():
             iq = iq.options(undefer(Item.cost_price))          # costs typed on lines (one query)
+        from . import workshop
+        if workshop.ready():
+            iq = iq.options(undefer(Item.design))              # designed lines: costed from their cut list
         for it in (iq.options(undefer(Item.plywood)) if ply else iq):
             items_by_room.setdefault(it.room_id, []).append(it)
         for r in rooms:
@@ -67,7 +70,10 @@ def build(today=None):
     total = _blank()
     costs = billing.cost_rates()
     own_costs = any(i.own_cost is not None for rs in rooms_by_project.values() for r in rs for i in r.item_list)
-    has_costs = bool(costs) or own_costs             # Costs & profit, or costs typed on quotation lines
+    from . import cutlist, workshop
+    designed = workshop.ready() and workshop.full() and any(
+        cutlist.design_of(i) for rs in rooms_by_project.values() for r in rs for i in r.item_list)
+    has_costs = bool(costs) or own_costs or designed   # Costs & profit, costs typed on lines, or cut lists
     settings = billing.invoice_settings()
     gst_registered = bool(billing.business_state_code())
     issued = Invoice.query.filter_by(status='issued').all() if billing.ready() else []

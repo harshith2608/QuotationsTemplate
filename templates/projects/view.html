@@ -1151,6 +1151,10 @@
     <div class="small text-warning-emphasis mt-2"><i class="bi bi-exclamation-circle me-1"></i>No cost set for {{ pr.missing|length }} item{{ '' if pr.missing|length == 1 else 's' }}
       (counted as zero cost): {{ pr.missing[:4]|join(', ') }}{% if pr.missing|length > 4 %}…{% endif %}.{% if current_user.is_admin %} <a href="{{ url_for('admin.costs') }}">Add costs</a>{% endif %}</div>
     {% endif %}
+    {% if pr.cut_list %}
+    <div class="small text-muted mt-1"><i class="bi bi-scissors me-1"></i>{{ pr.cut_list }} designed item{{ '' if pr.cut_list == 1 else 's' }}
+      use{{ 's' if pr.cut_list == 1 }} {{ 'its' if pr.cut_list == 1 else 'their' }} cut list: boards, laminate, hardware, other costs and labour (Admin → Workshop).</div>
+    {% endif %}
     {% if pr.own %}
     <div class="small text-muted mt-1"><i class="bi bi-pencil me-1"></i>{{ pr.own }} item{{ '' if pr.own == 1 else 's' }} use{{ 's' if pr.own == 1 }} the cost typed on the quotation; the rest use Costs &amp; profit.</div>
     {% endif %}
