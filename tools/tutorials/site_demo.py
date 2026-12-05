@@ -9,7 +9,8 @@ Recorded on a local copy loaded with the fictional sample in templates_reel_samp
 e.g. the database used for the templates ad.
 
     python tools/tutorials/site_demo.py record http://localhost:5250 <workdir> <admin password file>
-    python tools/tutorials/site_demo.py render <workdir>      → static/video/quoteroom-demo.mp4 + quoteroom-demo.jpg
+    python tools/tutorials/site_demo.py render <workdir>      → static/video/quoteroom-demo.mp4 + .jpg (16:9, laptops)
+                                                                and quoteroom-demo-phone.mp4 + .jpg (4:3, taller, phones)
 """
 import json
 import math
@@ -73,9 +74,9 @@ class SiteRecorder(Recorder):
                 left = box['x'] * DPR - 24 * DPR
                 if cx - half > left:
                     cx = max(half, left + half)
-                cam = (cx, cy, zoom)
+                cam = (cx, cy, zoom, max(0, left))
         elif self.look:
-            cam = (SW / 2, SH / 2, self.look[1])
+            cam = (SW / 2, SH / 2, self.look[1], 0)
         super()._snap(caption, hold, tap)
         self.items[-1]['cam'] = cam
 
@@ -118,7 +119,7 @@ class SiteRecorder(Recorder):
                 canvas.save(path)
                 hold = 1.1 if i == 0 else (0.8 if i == len(stops) - 1 else 2 / FPS)
                 self.items.append({'png': path, 'hold': hold, 'caption': caption, 'tap': None,
-                                   'cam': (SW / 2, SH * 0.45, 1.25), 'pdf': True})
+                                   'cam': (SW / 2, SH * 0.45, 1.25, (SW - full.width) / 2 - 40), 'pdf': True})
         self.items[-1]['hold'] = 1.8
 
 
@@ -272,7 +273,10 @@ def _ripple(img, x, y, t):
 
 def _caption(img, text):
     d = ImageDraw.Draw(img)
-    f = font(40, 'demi')
+    size = 40
+    while size > 26 and font(size, 'demi').getlength(text) > OW - 120:
+        size -= 2
+    f = font(size, 'demi')
     w = f.getlength(text)
     x0, y1 = (OW - w) / 2 - 30, OH - 30
     d.rounded_rectangle([x0, y1 - 70, x0 + w + 60, y1], radius=35, fill=(14, 34, 28, 235))
@@ -283,17 +287,24 @@ def _end_card(t):
     img = background(OW, OH)
     a = min(1.0, t / 0.4)
     brand(img, OW // 2 - 190, 210, 60)
+    line = 'Quotations in minutes, not hours.'
+    size = 58
+    while font(size).getlength(line) > OW - 80:
+        size -= 2
     d = ImageDraw.Draw(img)
     col = lambda c: tuple(int(v * a + 14 * (1 - a)) for v in c)
-    d.text((OW / 2, 400), 'Quotations in minutes, not hours.', font=font(58), fill=col(PAPER), anchor='mm')
+    d.text((OW / 2, 400), line, font=font(size), fill=col(PAPER), anchor='mm')
     d.text((OW / 2, 480), 'quote-room.co.in', font=font(40, 'demi'), fill=col(TAPE), anchor='mm')
     return img
 
 
-def render(work):
+def render(work, ow=1280, name='quoteroom-demo'):
+    """ow=1280: 16:9 for laptops; ow=960: 4:3 (taller) for phones, same shots, the camera keeps the left edge in view."""
+    global OW
+    OW = ow
     tl = json.load(open(os.path.join(work, 'site', 'timeline.json')))
     os.makedirs(OUT_DIR, exist_ok=True)
-    mp4 = os.path.join(OUT_DIR, 'quoteroom-demo.mp4')
+    mp4 = os.path.join(OUT_DIR, name + '.mp4')
     cmd = [FFMPEG, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{OW}x{OH}', '-r', str(FPS),
            '-i', '-', '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-pix_fmt', 'yuv420p',
            '-profile:v', 'main', '-movflags', '+faststart', mp4]
@@ -306,7 +317,8 @@ def render(work):
             cache.clear()
             cache[it['png']] = Image.open(it['png']).convert('RGBA')
         shot = cache[it['png']]
-        target = it.get('cam') or (SW / 2, SH / 2, 1.0)
+        target = tuple(it.get('cam') or (SW / 2, SH / 2, 1.0, 0))
+        target = target + (0,) * (4 - len(target))
         if it.get('tap'):
             cur_target = it['tap']
         n = max(1, round(it['hold'] * FPS))
@@ -317,7 +329,10 @@ def render(work):
                 cur = cur_target if cur is None else tuple(c + (g - c) * 0.2 for c, g in zip(cur, cur_target))
             cw = SW / cam[2]
             ch = cw * OH / OW
-            x0 = min(max(cam[0] - cw / 2, 0), SW - cw)
+            if ch > SH:                                   # taller frame (phones): as much height as the screen has
+                ch = SH
+                cw = ch * OW / OH
+            x0 = min(max(min(cam[0] - cw / 2, cam[3]), 0), SW - cw)
             y0 = min(max(cam[1] - ch / 2, 0), SH - ch)
             img = shot.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize((OW, OH), Image.LANCZOS)
             k = OW / cw
@@ -336,7 +351,7 @@ def render(work):
         frames += 1
     proc.stdin.close()
     proc.wait()
-    (poster or _end_card(1)).convert('RGB').save(os.path.join(OUT_DIR, 'quoteroom-demo.jpg'), quality=80, optimize=True)
+    (poster or _end_card(1)).convert('RGB').save(os.path.join(OUT_DIR, name + '.jpg'), quality=80, optimize=True)
     print('wrote', mp4, f'{frames / FPS:.1f}s', f'{os.path.getsize(mp4) / 1e6:.2f} MB')
 
 
@@ -345,3 +360,4 @@ if __name__ == '__main__':
         record(*sys.argv[2:5])
     else:
         render(sys.argv[2])
+        render(sys.argv[2], 960, 'quoteroom-demo-phone')

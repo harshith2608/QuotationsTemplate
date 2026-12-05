@@ -34,12 +34,13 @@
       <figure class="hero-video">
         <div class="laptop">
           <video class="demo-loop" autoplay muted loop playsinline preload="auto"
-                 poster="{{ asset_url('video/quoteroom-demo.jpg') }}"
+                 poster="{{ asset_url('video/quoteroom-demo.jpg') }}" data-phone-poster="{{ asset_url('video/quoteroom-demo-phone.jpg') }}"
                  aria-label="{{ product }} demo: log in, start a quotation from a template, type the sizes, save and open the PDF">
+            <source src="{{ asset_url('video/quoteroom-demo-phone.mp4') }}" type="video/mp4" media="(max-width: 600px)">
             <source src="{{ asset_url('video/quoteroom-demo.mp4') }}" type="video/mp4">
           </video>
         </div>
-        <figcaption><strong>The app at work, in 40 seconds:</strong> start from a template, type the sizes, open the PDF.
+        <figcaption><strong>The app at work, in under a minute:</strong> start from a template, type the sizes, open the PDF.
           <a href="https://www.youtube.com/watch?v={{ demo_video }}" target="_blank" rel="noopener">Watch the 1-minute walkthrough with sound →</a></figcaption>
       </figure>
     </div>
@@ -329,13 +330,20 @@ document.querySelectorAll('.tier-switch button').forEach(b => b.addEventListener
   document.querySelectorAll('.tier-switch button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   document.querySelector('.tier-ai-note').hidden = !ai;
 }));
-// The demo loop: play only while it's on screen; people who ask for less motion get a paused video with controls
+// The demo loop: plays by itself while it's on screen. Phones get the taller (4:3) cut. Some phones refuse to
+// autoplay (e.g. an iPhone in Low Power Mode): then it starts on the visitor's first touch anywhere on the page.
 document.querySelectorAll('video.demo-loop').forEach(v => {
+  v.muted = true; v.defaultMuted = true;
+  if (window.matchMedia('(max-width: 600px)').matches && v.dataset.phonePoster) v.poster = v.dataset.phonePoster;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); v.controls = true; return; }
-  if (!('IntersectionObserver' in window)) return;
-  new IntersectionObserver(es => es.forEach(e => {
-    if (e.isIntersecting) { const p = v.play(); if (p && p.catch) p.catch(() => { v.controls = true; }); } else v.pause();
-  }), { threshold: 0.25 }).observe(v);
+  let onScreen = true;
+  const play = () => { if (!onScreen || !v.paused) return; const p = v.play(); if (p && p.catch) p.catch(() => {}); };
+  ['touchend', 'click', 'keydown'].forEach(e => document.addEventListener(e, play, { passive: true }));
+  v.addEventListener('canplay', play);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(e => { onScreen = e.isIntersecting; onScreen ? play() : v.pause(); }),
+                             { threshold: 0.25 }).observe(v);
+  } else play();
 });
 (function () {
   'use strict';
