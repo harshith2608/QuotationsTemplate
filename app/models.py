@@ -125,6 +125,10 @@ class Project(db.Model):
             if item_costs.ready():
                 from sqlalchemy.orm import undefer
                 q = q.options(undefer(Item.cost_price))
+            from . import workshop
+            if workshop.ready():
+                from sqlalchemy.orm import undefer
+                q = q.options(undefer(Item.design))           # the inside designs (Workshop)
             for item in q:
                 items_by_room[item.room_id].append(item)
         for room in rooms:
@@ -250,6 +254,9 @@ class Item(db.Model):
     image_id = db.deferred(db.Column(db.Integer, nullable=True, server_default=db.FetchedValue()))
     # Your cost for the line (app/item_costs.py, admins only, never printed): per sqft (measured) or per unit
     cost_price = db.deferred(db.Column(EncryptedFloat, nullable=True, server_default=db.FetchedValue()))
+    # A carpentry line's inside design for the Workshop cut list (app/cutlist.py, JSON, sizes in mm); deferred like
+    # plywood: safe before the update (workshop.ready() guards every read)
+    design = db.deferred(db.Column(db.Text, nullable=True, server_default=db.FetchedValue()))
 
     @property
     def is_fixed(self):

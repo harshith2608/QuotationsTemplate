@@ -60,6 +60,8 @@ def quotation_snapshot(project, rooms=None):
     boq_ready = boq.ready()
     from . import item_images
     img_ready = item_images.ready()
+    from . import cutlist, workshop
+    ws_ready = workshop.ready()
     rates = _item_rates()
     rooms = rooms if rooms is not None else project.rooms_with_items()
     project_ply = plywood.project_plywood(project)
@@ -83,6 +85,8 @@ def quotation_snapshot(project, rooms=None):
                     row['description'] = i.description     # only when set: older snapshots stay comparable
                 if img_ready and i.image_id:
                     row['image_id'] = i.image_id           # a photo on the line: only when set
+                if ws_ready and cutlist.design_of(i):
+                    row['design'] = cutlist.design_of(i)   # the inside design (Workshop): only when set
                 items.append(row)
             else:
                 key = plywood.item_key(i, project_ply)
@@ -100,6 +104,8 @@ def quotation_snapshot(project, rooms=None):
                     row['image_id'] = i.image_id
                 if boq_ready and i.description:
                     row['description'] = i.description
+                if ws_ready and cutlist.design_of(i):
+                    row['design'] = cutlist.design_of(i)
                 items.append(row)
         room_row = {'name': room.name, 'items': items}
         desc = layout.room_description(room)
@@ -215,6 +221,7 @@ def restore_preview(project, snap):
                               'width': it.get('width', 0), 'count': it.get('count', 1),
                               **({'tbc': True} if it.get('tbc') else {}),
                               **({'finish': it['finish']} if it.get('finish') else {}),
+                              **({'design': it['design']} if it.get('design') else {}),
                               **({'image_id': it['image_id']} if it.get('image_id') else {})})
                 subtotal += it['quantity'] * it['unit_price']
                 continue
@@ -231,6 +238,7 @@ def restore_preview(project, snap):
                           'wood_type': it['wood_type'], 'work_type': it['work_type'], 'plywood': it.get('plywood'),
                           'count': it.get('count', 1), 'description': it.get('description', ''),
                           **({'area': it['area'], 'size_mode': 'area'} if typed else {}),
+                          **({'design': it['design']} if it.get('design') else {}),
                           **({'image_id': it['image_id']} if it.get('image_id') else {})})
             subtotal += (round(it['area'], 4) if typed else round(it['length'] * it['width'] * it.get('count', 1), 4)) * rate
         rooms.append({'name': room['name'], 'items': items, 'description': room.get('description')})

@@ -56,7 +56,7 @@
         <select id="m_slug" name="slug" required>{% for slug, kind in businesses %}<option value="{{ slug }}">{{ slug }}.{{ base_domain }} ({{ kind }})</option>{% endfor %}</select></div>
       <div><label for="m_plan">Plan</label>
         <select id="m_plan" name="plan" onchange="document.getElementById('m_amount').value = this.selectedOptions[0].dataset.price">
-          {% for k in ['1y', '1m', '1y_ai', '1m_ai', 'ai40', '6m', '6m_ai'] %}<option value="{{ k }}" data-price="{{ prices[k] }}" {% if k == '1y' %}selected{% endif %}>{{ k|plan_short }}</option>{% endfor %}</select></div>
+          {% for k in ['1y', '1m', '1y_ai', '1m_ai', '1y_ws', '1m_ws', 'ai40', '6m', '6m_ai'] %}<option value="{{ k }}" data-price="{{ prices[k] }}" {% if k == '1y' %}selected{% endif %}>{{ k|plan_short }}</option>{% endfor %}</select></div>
       <div><label for="m_amount">Amount (₹)</label>
         <input type="number" id="m_amount" name="amount" value="{{ prices['1y'] }}" min="1" step="0.01" required style="width:120px"></div>
     </div>

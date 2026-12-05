@@ -1,0 +1,86 @@
+/* Cabinet designer (static/js/cabdesign.js), ported from the One Furniture app. */
+.cabd{--line:#dee2e6;--primary:var(--bs-primary,#6b4f8a);--font:inherit}
+.cabd{margin-top:.8rem}
+.cabd-top{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between}
+.cabd-step{display:inline-flex;align-items:center;gap:.35rem;font-size:.9rem}
+.cabd-step>span{margin-right:.15rem;font-weight:600}
+.cabd-step button,.cabd-doors button{min-width:2.2rem;height:2.2rem;border-radius:10px;border:1.5px solid var(--line);background:#fff;font:inherit;font-weight:700;cursor:pointer;padding:0 .55rem;transition:all .15s}
+.cabd-step button:hover:not(:disabled),.cabd-doors button:hover{border-color:var(--primary);color:var(--primary)}
+.cabd-step button:disabled{opacity:.35;cursor:default}
+.cabd-step b{min-width:1.4rem;text-align:center;font-size:1rem}
+.cabd-fin{display:inline-flex;gap:.35rem}
+.cabd-fin button{width:1.7rem;height:1.7rem;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px var(--line);background:linear-gradient(135deg,var(--sw),var(--sw2));cursor:pointer;transition:transform .15s}
+.cabd-fin button:hover{transform:scale(1.12)}
+.cabd-fin button.on{box-shadow:0 0 0 2.5px var(--primary)}
+.cabd-view{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+.cabd-view button{border:0;background:#fff;padding:.42rem .85rem;font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
+.cabd-view button.on,.cabd-doors button.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+.cabd-ideas{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.7rem 0 .2rem}
+.cabd-ideas .chip.idea{border-style:dashed;font-weight:600}
+.cabd-pic{background:radial-gradient(120% 90% at 50% 0%,#fff 0%,#f6f1f8 70%);border:1px solid var(--line);border-radius:16px;padding:.5rem;margin-top:.5rem}
+.cabd-svg{display:block;width:100%;height:auto;max-height:460px;touch-action:none;user-select:none}
+.cabd-svg text{fill:#3d3346;font-family:var(--font);font-weight:600}
+.cabd-svg text.sn{fill:#9a91a3;font-weight:500}.cabd-svg text.sn.on{fill:#d9822b}
+.cabd-svg .dim{stroke:#9a91a3;stroke-width:3}
+.cabd-svg .dimg.on .dim{stroke:#f39c34;stroke-width:5}.cabd-svg .dimg.on text{fill:#d9822b}
+.cabd-svg .floor{stroke:#d8cfdf;stroke-width:6;stroke-linecap:round}
+.cabd-svg .inside{stroke:#a78a5f;stroke-width:3}
+.cabd-svg .wall{fill:#f4f1f6;stroke:#d8cfdf;stroke-dasharray:14 10;stroke-width:3}
+.cabd-svg .board{fill:#dcc8a6;stroke:#a78a5f;stroke-width:2.5}
+.cabd-svg .board.rail{fill:#e7dcc6}
+.cabd-svg .counter{stroke:rgba(0,0,0,.15);stroke-width:2}
+.cabd-svg .leg{fill:#8d949c}
+.cabd-svg .hit{fill:transparent;cursor:pointer;transition:fill .2s}
+.cabd-svg .sec:hover .hit{fill:rgba(243,156,52,.06)}
+.cabd-svg .sec.sel .hit{fill:rgba(243,156,52,.1);stroke:#f39c34;stroke-width:7;stroke-dasharray:24 14}
+.cabd-svg .drawer{fill:#e9dcc4;stroke:#a78a5f;stroke-width:2.5}
+.cabd-svg .front{stroke:rgba(0,0,0,.18);stroke-width:2.5}
+.cabd-svg .pull{fill:#7d7466}
+.cabd-svg .handle{fill:var(--handle)}
+.cabd-svg .rod{stroke:#7b828a;stroke-width:2}
+.cabd-svg .door-g{transform-box:fill-box;transition:transform .75s cubic-bezier(.3,.7,.2,1),opacity .5s;cursor:pointer}
+.cabd-svg .door-g.hl{transform-origin:left center}.cabd-svg .door-g.hr{transform-origin:right center}
+.cabd-svg:not(.closed) .door-g.hl{transform:scaleX(.11) skewY(-7deg);opacity:.95}
+.cabd-svg:not(.closed) .door-g.hr{transform:scaleX(.11) skewY(7deg);opacity:.95}
+.cabd-svg .door{stroke:rgba(0,0,0,.2);stroke-width:2.5}
+.cabd-svg .sheen{fill:#fff;opacity:.16;pointer-events:none}
+.cabd-svg .hinge{fill:#9aa1a9;transition:opacity .3s}
+.cabd-svg:not(.closed) .hinge,.cabd-svg:not(.closed) .sheen{opacity:0}
+.cabd-svg.closed:not(.inset) .board[data-key=divider]{opacity:0}
+.cabd-svg .grip{fill:transparent;cursor:ew-resize}
+.cabd-svg .grip:hover{fill:rgba(107,79,138,.12)}
+.cabd-svg [data-key]{transition:opacity .2s,fill .2s}
+.cabd-svg.lighting [data-key]:not(.lit){opacity:.28}
+.cabd-svg .lit,.cabd-svg .lit rect,.cabd-svg .lit path{fill:#f6a54a!important;stroke:#c46a12!important}
+.cabd-svg.lighting .door-g.lit{opacity:1}
+.cabd-sec{margin-top:.7rem;border:1px solid var(--line);border-radius:14px;padding:.75rem .85rem;background:#fff}
+.cabd-sh{display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap;margin-bottom:.55rem}
+.cabd-row{display:flex;flex-wrap:wrap;gap:.7rem 1.3rem;align-items:center}
+.cabd-row+.cabd-row:not(:empty){margin-top:.6rem}
+.cabd-doors{display:inline-flex;align-items:center;gap:.3rem;font-size:.9rem}.cabd-doors>span{margin-right:.15rem;font-weight:600}
+.cabd-rod{display:inline-flex;align-items:center;gap:.35rem;font-size:.9rem;margin:0;font-weight:600}
+.cabd-w{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}.cabd-w label{margin:0;font-size:.85rem}
+.cabd-w input{width:9rem}
+.cabmini .cabd-pic{padding:.25rem}
+.cabd-svg .grab{fill:transparent;cursor:ns-resize}
+.cabd-svg .drag{cursor:ns-resize}
+.cabd-svg .drag:hover .board,.cabd-svg .drag:hover .drawer,.cabd-svg .drag:hover .rod{stroke:#f39c34;stroke-width:5}
+.cabd-svg .gapline{stroke:#f39c34;stroke-width:3;stroke-dasharray:10 8}
+.cabd-svg text.gap{fill:#c46a12;font-weight:700}
+.cabd-svg.closed text.gap,.cabd-svg.closed .gapline{display:none}
+.cabd-pos{margin-top:.6rem;padding-top:.6rem;border-top:1px dashed var(--line)}
+.cabd-w input.wide{width:17rem}
+.cabd-hint{margin:.45rem 0 0}
+.cabd-svg .guide{stroke:#e0567a;stroke-width:4;stroke-dasharray:10 9;pointer-events:none}
+.cabd-svg .guide-dot{fill:#e0567a;pointer-events:none}
+.cabd-svg text.guide-t{fill:#c23a5f;font-weight:700;pointer-events:none}
+.cabd-match{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;width:100%}
+.cabd-match .chip{padding:.25rem .7rem}
+.cabd .muted{color:#6c757d}
+.cabd .warn{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:.5rem .75rem;border-radius:10px;margin:.4rem 0;font-weight:600}
+.cabd .linkish{background:none;border:0;padding:.3rem 0;color:var(--primary);font-weight:700;font-size:.85rem;cursor:pointer}
+.cabd .chip{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:.3rem .75rem;font-weight:700;font-size:.82rem;cursor:pointer}
+.cabd .chip:hover{border-color:var(--primary);color:var(--primary)}
+.cabd input{border:1px solid var(--line);border-radius:8px;padding:.3rem .5rem;font-size:.9rem;max-width:9rem}
+.cabd input.wide{max-width:16rem}
+.cabd-pic.small-pic .cabd-svg{max-height:300px}

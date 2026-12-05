@@ -183,6 +183,164 @@ function renderPhoto(rk, ik) {
          <button type="button" class="btn btn-link btn-sm p-0 small ki-photo-add text-nowrap" onclick="openPhotoLibrary('${rk}','${ik}')"
                  title="Use a photo you've added before"><i class="bi bi-images"></i> My photos</button>` : '');
 }
+// Workshop (app/workshop.py): a carpentry line's inside design: doors, shelves, drawers, hanging rod, drawn to scale
+// (static/js/cabdesign.js). Kept per line (ik → design, sizes in mm) and saved with it; the quotation's Cut list works
+// out every part from it. The cabinet is the line's Length × Width (swap: Width × Length); No's is how many.
+const WS = CATALOG.workshop || null;
+const itemDesigns = {};                      // ik → design
+// Lines the Design link shows on: carpentry by its name (a line with a design keeps it whatever its name)
+const CARPENTRY = /wardrobe|almirah|closet|cupboard|kitchen|cabinet|\bunit\b|loft|\btv\b|vanity|shoe|crockery|shel(f|ves)|bookcase|storage|study|dress|console|chest|drawer|pantry|\bbar\b|mandir|pooja|puja|\bbed\b|bedside|side table|rack|showcase|cabinetry|carpentry|modular/i;
+let _dsg = null;                             // the open design: {rk, ik, cd}
+function _lineSize(rk, ik) {                 // [length, width] of a line in mm (0 when not typed)
+  const item = rooms[rk] && rooms[rk].items[ik];
+  if (!item) return [0, 0];
+  const ft = item.type === 'boq' ? [item.length || 0, item.width || 0]
+    : [ftInToDecimal(item.lengthFt || 0, item.lengthIn || 0), ftInToDecimal(item.widthFt || 0, item.widthIn || 0)];
+  return ft.map((v) => (v || 0) * 304.8);
+}
+function _designSummary(d) {
+  const secs = (d && d.layout && d.layout.sections) || [];
+  const bits = secs.length > 1 ? [secs.length + ' sections'] : [];
+  [['doors', 'door', 'doors'], ['drawers', 'drawer', 'drawers'], ['shelves', 'shelf', 'shelves']].forEach(([k, a, b]) => {
+    const n = secs.reduce((t, x) => t + (x[k] || 0), 0); if (n) bits.push(n + ' ' + (n === 1 ? a : b)); });
+  const rods = secs.filter((x) => x.rod).length;
+  if (rods) bits.push(rods + ' hanging rod' + (rods > 1 ? 's' : ''));
+  return (d && d.type ? d.type + ': ' : '') + (bits.join(' · ') || 'nothing inside yet');
+}
+function addDesignControl(rk, ik) {
+  if (!WS && !itemDesigns[ik]) return;
+  const td = document.getElementById('item_tools_' + ik) || document.querySelector(`#item_row_${ik} > td`);
+  if (!td || document.getElementById('item_design_' + ik)) return;
+  const d = document.createElement('div');
+  d.className = 'ki-design small';
+  d.id = 'item_design_' + ik;
+  td.appendChild(d);
+  renderDesign(rk, ik);
+  const nm = document.getElementById('item_name_' + ik), un = document.getElementById('item_unit_' + ik);
+  [nm, un].forEach((x) => x && x.addEventListener('change', () => renderDesign(rk, ik)));
+  if (nm) nm.addEventListener('input', () => renderDesign(rk, ik));
+}
+function setDesign(rk, ik, design) {
+  if (!design) return;
+  itemDesigns[ik] = design;
+  addDesignControl(rk, ik);
+  renderDesign(rk, ik);
+}
+function renderDesign(rk, ik) {
+  const el = document.getElementById('item_design_' + ik);
+  if (!el) return;
+  const d = itemDesigns[ik];
+  const item = rooms[rk] && rooms[rk].items[ik];
+  const name = (document.getElementById('item_name_' + ik) || {}).value || (item && item.name) || '';
+  const area = !item || item.type !== 'boq' || /sq|ft2|m2|area/i.test(item.unit || '');   // BOQ: area lines only
+  el.innerHTML = d
+    ? `<button type="button" class="btn btn-link btn-sm p-0 small text-nowrap" onclick="openDesign('${rk}','${ik}')" title="Change the inside design">
+         <i class="bi bi-bounding-box"></i> ${escHtml(_designSummary(d))}</button>`
+    : (WS && area && CARPENTRY.test(name) ? `<button type="button" class="btn btn-link btn-sm p-0 small ki-photo-add text-nowrap" onclick="openDesign('${rk}','${ik}')"
+         title="Doors, shelves, drawers and hanging space, drawn to scale: the workshop's cut list is worked out from it"><i class="bi bi-bounding-box"></i> Design</button>` : '');
+}
+function _guessType(name) {
+  const n = (name || '').toLowerCase(), t = WS.types;
+  const pick = (re) => t.find((x) => re.test(x.toLowerCase()));
+  return (/wardrobe|almirah|closet/.test(n) && pick(/wardrobe/)) || (/loft/.test(n) && pick(/loft/))
+    || (/tv|entertainment|open/.test(n) && pick(/tv|open/)) || (/vanity/.test(n) && pick(/vanity/))
+    || (/kitchen|base|bottom|sink/.test(n) && pick(/base/)) || (/wall|top|upper|overhead/.test(n) && pick(/wall/))
+    || (/tall|pantry/.test(n) && pick(/tall/)) || t[0] || '';
+}
+function _dsgCfg() {
+  const type = document.getElementById('dsg_type').value, swap = document.getElementById('dsg_swap').checked;
+  let [a, b] = _lineSize(_dsg.rk, _dsg.ik);
+  if (swap) [a, b] = [b, a];
+  return {W: a, H: b, type, style: WS.styles[type] || {top: 'Full', drawers: 'Internal'}, cut: WS.cut, u: 1,
+          snap: WSU.metric ? 5 : 12.7, back: document.getElementById('dsg_back').value === '1',
+          fmt: WSU.fmt, parseW: WSU.parse};
+}
+function openDesign(rk, ik) {
+  if (!WS) return;
+  const item = rooms[rk] && rooms[rk].items[ik];
+  const d = itemDesigns[ik] || null;
+  const typeSel = document.getElementById('dsg_type');
+  const type = d && WS.types.includes(d.type) ? d.type : _guessType(item && item.name);
+  typeSel.innerHTML = WS.types.map((t) => `<option ${t === type ? 'selected' : ''}>${escHtml(t)}</option>`).join('');
+  document.getElementById('dsg_title').textContent = 'Design the inside' + (item && item.name ? ': ' + item.name : '');
+  _dsgDepth(d && d.depth ? d.depth : (WS.depths[type] || 600));
+  document.getElementById('dsg_back').value = d && d.back === false ? '0' : '1';
+  document.getElementById('dsg_exposed').value = String((d && d.exposed) || 0);
+  document.getElementById('dsg_swap').checked = !!(d && d.swap);
+  document.getElementById('dsg_remove').classList.toggle('d-none', !d);
+  const root = document.getElementById('dsg_cd');
+  root.innerHTML = '';
+  root.className = '';
+  _dsg = {rk, ik, cd: CabDesign(root, {editable: true, onChange: _dsgCheck})};
+  _dsgSize();
+  const cfg = _dsgCfg();
+  _dsg.cd.set(cfg, d ? {layout: d.layout} : {shutters: 0, drawers: 0, shelves: 0});
+  if (!d && cfg.W > 0 && cfg.H > 0) _dsg.cd.idea(0);       // a new design starts from the kind's first idea
+  _dsgCheck();
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('designModal')).show();
+}
+function _dsgDepth(mm) {            // shown in the business's unit; kept exact (600 mm stays 600) unless retyped
+  const el = document.getElementById('dsg_depth');
+  el.value = WSU.fmt(mm); el.dataset.mm = mm; el.dataset.shown = el.value;
+}
+function _dsgDepthMm() {
+  const el = document.getElementById('dsg_depth');
+  return el.value === el.dataset.shown ? +el.dataset.mm : WSU.parse(el.value);
+}
+function _dsgSize() {
+  const [a, b] = _lineSize(_dsg.rk, _dsg.ik), swap = document.getElementById('dsg_swap').checked;
+  const w = swap ? b : a, h = swap ? a : b;
+  document.getElementById('dsg_size').textContent = w > 0 && h > 0
+    ? `${WSU.fmt(w)} wide × ${WSU.fmt(h)} high (the line's ${swap ? 'Width × Length' : 'Length × Width'})`
+    : 'Type the line\'s size first (Length × Width = width × height of the unit).';
+}
+function _dsgValue() {
+  const v = _dsg.cd.value();
+  const layout = v.layout || {sections: [{w: null, doors: v.shutters, shelves: v.shelves, drawers: v.drawers, rod: false,
+                                          drawer_heights: v.drawer_heights || ''}]};
+  return {type: document.getElementById('dsg_type').value, depth: _dsgDepthMm() || null,
+          back: document.getElementById('dsg_back').value === '1', exposed: +document.getElementById('dsg_exposed').value || 0,
+          swap: document.getElementById('dsg_swap').checked, layout};
+}
+let _dsgTimer = null;
+function _dsgCheck() {               // parts and hardware for what is drawn, and anything that doesn't fit (the server's rules)
+  clearTimeout(_dsgTimer);
+  _dsgTimer = setTimeout(async () => {
+    if (!_dsg) return;
+    const cfg = _dsgCfg(), info = document.getElementById('dsg_info');
+    try {
+      const csrf = (document.querySelector('input[name="csrf_token"]') || {}).value || '';
+      const r = await fetch(WS.checkUrl, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+                                          body: JSON.stringify({width: cfg.W, height: cfg.H, design: _dsgValue()})});
+      const j = await r.json();
+      const lines = [j.summary, ...(j.notes || [])].filter(Boolean);
+      info.innerHTML = lines.map((l, i) => i === 0 && j.summary ? `<div class="text-muted">${escHtml(l)}</div>` : `<div class="text-warning-emphasis">${escHtml(l)}</div>`).join('');
+    } catch (e) { info.textContent = ''; }
+  }, 300);
+}
+function saveDesign() {
+  if (!_dsg) return;
+  const v = _dsgValue();
+  if (!v.depth) { document.getElementById('dsg_depth').classList.add('is-invalid'); return; }
+  document.getElementById('dsg_depth').classList.remove('is-invalid');
+  setDesign(_dsg.rk, _dsg.ik, v);
+  bootstrap.Modal.getInstance(document.getElementById('designModal'))?.hide();
+  if (typeof scheduleDraftSave === 'function') scheduleDraftSave();
+}
+function removeDesign() {
+  if (!_dsg || !confirm('Remove the inside design of this line? The price stays as it is.')) return;
+  delete itemDesigns[_dsg.ik];
+  renderDesign(_dsg.rk, _dsg.ik);
+  bootstrap.Modal.getInstance(document.getElementById('designModal'))?.hide();
+}
+document.addEventListener('DOMContentLoaded', () => {
+  if (!WS) return;
+  ['dsg_type', 'dsg_back', 'dsg_swap'].forEach((id) => document.getElementById(id).addEventListener('change', () => {
+    if (id === 'dsg_type') _dsgDepth(WS.depths[document.getElementById('dsg_type').value] || _dsgDepthMm() || 600);
+    _dsgSize(); _dsg.cd.set(_dsgCfg()); _dsgCheck();
+  }));
+  ['dsg_depth', 'dsg_exposed'].forEach((id) => document.getElementById(id).addEventListener('change', _dsgCheck));
+});
 // Your cost on each line (console: per business; admins, and staff the admin allows; never printed): per area unit for
 // a measured item, per unit for the others. Empty = the cost from Admin → Costs & profit (shown as the placeholder).
 const COSTS = CATALOG.itemCosts || null;
@@ -565,7 +723,7 @@ async function _doSaveDraft() {
     const itemsPayload = [];
     Object.entries(room.items).forEach(([ik, item]) => {
       const p = _itemPayload(item);
-      if (p) { if (itemPhotos[ik]) p.image_id = itemPhotos[ik]; if (COSTS) p.cost = itemCosts[ik] ?? ''; itemsPayload.push(p); }
+      if (p) { if (itemPhotos[ik]) p.image_id = itemPhotos[ik]; if (itemDesigns[ik]) p.design = itemDesigns[ik]; if (COSTS) p.cost = itemCosts[ik] ?? ''; itemsPayload.push(p); }
     });
     const desc = roomDescriptionValues(rk).join('\n');
     roomsPayload.push({ name: roomName, items: itemsPayload, description: desc });
@@ -856,6 +1014,7 @@ document.addEventListener('DOMContentLoaded', () => {
         _loadItem(rk, id);
         if (id.pending || id.check) aiSteps.note(rk, 'item_' + itemCounter, id.pending ? 'size' : id.check, id.name);
         if (id.image_id) setPhoto(rk, 'item_' + itemCounter, id.image_id);     // the row just added
+        if (id.design) setDesign(rk, 'item_' + itemCounter, id.design);
         if (id.cost !== undefined && id.cost !== null) setCost('item_' + itemCounter, id.cost);
       });
     });
@@ -1462,6 +1621,7 @@ function _insertBoqRow(rk, name, quantity, unit, rate, desc, saveDefault, length
   onBoqField(rk, ik);
   if (finish === undefined) applyQuoteDefaults(rk, ik);    // a new line (not one loaded from the quotation)
   addPhotoControl(rk, ik);
+  addDesignControl(rk, ik);
   addCostControl(rk, ik);
   return ik;
 }
@@ -1822,6 +1982,7 @@ function _insertItemRow(rk, presetName, presetLFt, presetLIn, presetWFt, presetW
   }
   if (area > 0) recalcAll();
   addPhotoControl(rk, ik);
+  addDesignControl(rk, ik);
   addCostControl(rk, ik);
   return ik;
 }
@@ -2133,6 +2294,7 @@ function _validateForm() {
       const p = _itemPayload(item) || (TEMPLATE_EDIT && item.pending && item.name ? _pendingPayload(item) : null);
       if (!p) return;
       if (itemPhotos[ik]) p.image_id = itemPhotos[ik];
+      if (itemDesigns[ik]) p.design = itemDesigns[ik];
       if (COSTS) p.cost = itemCosts[ik] ?? '';
       itemsPayload.push(p);
       hasItem = true;

@@ -6,7 +6,7 @@
   minute. Turn one off if something goes wrong with it; what they've already made is kept.</p>
 <nav class="small" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 0">
   <a href="#ai-import">Bring your old quotation</a><a href="#ai-helpers">AI helpers on quotations</a>
-  <a href="#material-list">Material list</a><a href="#kinds">Kinds of business</a><a href="#calls">Call bookings</a>
+  <a href="#material-list">Material list</a><a href="#workshop">Workshop</a><a href="#kinds">Kinds of business</a><a href="#calls">Call bookings</a>
   <a href="#telegram">Telegram alerts</a></nav>
 
 <h2 id="ai-import">Bring your old quotation (AI)</h2>
@@ -76,6 +76,25 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="on" value="{{ '0' if mat_on else '1' }}">
       <button class="btn btn-sm" type="submit">{{ 'Turn off' if mat_on else 'Turn on' }}</button></form>
+  </div>
+</div>
+
+<h2 id="workshop">Workshop (cabinet designer &amp; cut list)</h2>
+<div class="card">
+  <div class="row" style="align-items:center">
+    <div class="grow small">
+      <strong>{{ 'On' if ws_on else 'Off' }}</strong> for every trial and paying customer in the shared app.
+      When on, carpentry lines get <em>Design the inside</em> (a drawing to scale) and every quotation a Cut list: each
+      part to cut, sheets per board, edge band, hardware, the cost and the supplier order. Businesses on a Workshop plan
+      (Pricing → Workshop plans) get all of it; trials and other plans can design and see the drawing, and the cut list
+      stays locked with a Choose a plan link. Needs the latest database update (Updates → Update all). A business on its
+      own app turns it on with <span class="mono">WORKSHOP=1</span>.
+    </div>
+    <form method="post" action="{{ url_for('console.workshop_switch') }}"
+          data-confirm="{{ 'Turn Workshop off for every trial and customer?' if ws_on else 'Turn Workshop on for every trial and customer?' }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="on" value="{{ '0' if ws_on else '1' }}">
+      <button class="btn btn-sm" type="submit">{{ 'Turn off' if ws_on else 'Turn on' }}</button></form>
   </div>
 </div>
 

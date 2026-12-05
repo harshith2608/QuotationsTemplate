@@ -107,3 +107,38 @@ ok('plan status prints dates', 'Delete on:' in out and 'Read-only:   no' in out)
 ok('settings shows plan badge', 'Free trial</span>' in admin.get('/admin/settings').text)
 runner.invoke(args=['plan', 'clear'])
 ok('plan clear → unlimited', 'ki-plan-banner' not in admin.get('/projects').text and can_edit())
+
+# Workshop plans: a third level (AI + cabinet designer & cut list)
+from app import pricing as PR, workshop as WS
+d = PR.parse({})
+ok('workshop plans exist, start switched off', all(k in PR.ALL for k in ('1m_ws', '1y_ws')) and not PR.offered(d, level='_ws'))
+d2 = PR.parse({'plans': {'1m_ws': {'price': 1199, 'on': True}, '1y_ws': {'price': 11999, 'on': True}}})
+ok('workshop: tier, length, monthly_of, offered by level', PR.tier('1y_ws') == '_ws' and PR.length('1y_ws') == '1y'
+   and PR.monthly_of('1y_ws') == '1m_ws' and PR.offered(d2, level='_ws') == ['1m_ws', '1y_ws']
+   and '_ws' not in ''.join(PR.offered(d2, ai=False)) and '_ws' not in ''.join(PR.offered(d2, ai=True)))
+ok('workshop: summary and saving', 'Workshop: ₹1,199 / ₹11,999' in PR.summary(d2) and PR.saving('1y_ws', d2) == 1199 * 12 - 11999)
+ok('workshop: short name, includes AI allowance', P.short('1y_ws') == '12 months Workshop' and '1y_ws' in P.AI_PLANS
+   and '1m_ws' in P.AUTOPAY)
+setplan('1y_ws', T - timedelta(days=10), T + timedelta(days=5))
+runner.invoke(args=['plan', 'extend', '1y'])
+with app.app_context():
+    st = P.load_status(on=T)
+ok('renewing a Workshop plan keeps Workshop', st.plan == '1y_ws')
+os.environ.pop('WORKSHOP', None)
+with app.test_request_context():
+    off = WS.access()
+os.environ['WORKSHOP'] = '1'
+with app.test_request_context():
+    full = WS.access()
+setplan('trial', T - timedelta(days=1), T + timedelta(days=6))
+with app.test_request_context():
+    trial = WS.access()
+setplan('1y_ai', T - timedelta(days=1), T + timedelta(days=300))
+with app.test_request_context():
+    ai = WS.access()
+runner.invoke(args=['plan', 'clear'])
+with app.test_request_context():
+    own = WS.access()
+os.environ.pop('WORKSHOP', None)
+ok('workshop access: off / Workshop full / trial + AI preview / own app full',
+   off is None and full == 'full' and trial == 'preview' and ai == 'preview' and own == 'full')

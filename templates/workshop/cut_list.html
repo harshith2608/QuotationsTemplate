@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Cut list – {{ project.customer_name }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('css/cabdesign.css') }}">
+<style>
+  .ws-locked { position: relative; min-height: 190px; }
+  .ws-locked .ws-blur { filter: blur(5px); user-select: none; pointer-events: none; opacity: .6; }
+  .ws-locked .ws-lock { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .ws-parts td, .ws-parts th { font-size: .85rem; }
+  .ws-parts tr[data-part]:hover { background: #fff3e0; cursor: default; }
+  .ws-how { color: #6c757d; font-size: .78rem; }
+</style>{% endblock %}
+{% macro locked(text) %}
+<div class="ws-lock"><div class="bg-white border rounded-3 shadow-sm p-3 text-center small" style="max-width:340px">
+  <i class="bi bi-lock-fill text-primary fs-5"></i>
+  <div class="fw-semibold mt-1">{{ text }}</div>
+  <div class="text-muted">On the Workshop plan.</div>
+  {% if plan_url %}<a href="{{ plan_url }}" class="btn btn-primary btn-sm mt-2">Choose a plan</a>{% endif %}
+</div></div>
+{% endmacro %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between mt-3 mb-3 gap-2">
+  <div>
+    <nav aria-label="breadcrumb"><ol class="breadcrumb mb-1">
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.list_projects') }}" class="text-decoration-none">Quotations</a></li>
+      <li class="breadcrumb-item"><a href="{{ url_for('projects.view_project', project_id=project.id) }}" class="text-decoration-none">Quotation #{{ project.id }}</a></li>
+      <li class="breadcrumb-item active">Cut list</li></ol></nav>
+    <h4 class="mb-0 fw-bold ki-page-title"><i class="bi bi-scissors me-2 text-primary"></i>Cut list · {{ project.customer_name }}</h4>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    {% if full and bd.parts %}
+    <a class="btn btn-outline-secondary btn-sm fw-semibold" href="{{ url_for('workshop.cut_list_csv', project_id=project.id) }}"
+       title="Length, width, quantity, board, grain, edge band and a label for each part, in mm: open it in your cutting software"><i class="bi bi-download me-1"></i>File for cutting software</a>
+    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" onclick="copyText(document.getElementById('ws-order').value, this)"><i class="bi bi-clipboard me-1"></i>Copy order</button>
+    <a class="btn btn-success btn-sm fw-semibold" target="_blank" rel="noopener" href="{{ url_for('workshop.order_whatsapp', project_id=project.id) }}"><i class="bi bi-whatsapp me-1"></i>Send order</a>
+    <textarea id="ws-order" class="d-none">{{ order }}</textarea>
+    {% endif %}
+    {% if current_user.is_admin %}<a class="btn btn-outline-primary btn-sm fw-semibold" href="{{ url_for('workshop.settings') }}"><i class="bi bi-tools me-1"></i>Boards, prices &amp; rules</a>{% endif %}
+  </div>
+</div>
+
+{% if not bd.cabinets %}
+<div class="card shadow-sm border-0"><div class="card-body text-center py-5">
+  <i class="bi bi-bounding-box fs-1 text-primary"></i>
+  <h6 class="fw-bold mt-2">No designs on this quotation yet</h6>
+  <p class="text-muted small mb-3">Open the quotation, then press <strong>Design</strong> under a wardrobe, kitchen unit or TV unit:
+    choose the doors, shelves, drawers and hanging space. Each designed item comes here with every part to cut.</p>
+  {% if can_edit %}<a class="btn btn-primary btn-sm" href="{{ url_for('projects.edit_project', project_id=project.id) }}"><i class="bi bi-pencil me-1"></i>Edit the quotation</a>{% endif %}
+</div></div>
+{% else %}
+
+{% if not full %}
+<div class="alert alert-warning py-2 small"><i class="bi bi-lock me-1"></i>The drawings are yours to use. Every part to cut, sheets
+  per board, edge band, hardware and the supplier order come with the <strong>Workshop plan</strong>.
+  {% if plan_url %}<a href="{{ plan_url }}" class="fw-semibold">Choose a plan</a>{% endif %}</div>
+{% endif %}
+
+<div class="row g-2 mb-3">
+  {% set tiles = [('Designed items', bd.cabinets|length), ('Front area', units.area(bd.front_sqft))] %}
+  {% if full %}{% set tiles = tiles + [('Parts to cut', bd.part_count), ('Board sheets', bd.sheet_count)] %}{% endif %}
+  {% if full and show_cost %}{% set tiles = tiles + [('Material cost', '₹' ~ (bd.material|inr(0)))] %}{% endif %}
+  {% for label, value in tiles %}
+  <div class="col-6 col-md"><div class="card shadow-sm border-0 h-100"><div class="card-body py-2">
+    <div class="small text-muted">{{ label }}</div><div class="fs-5 fw-bold">{{ value }}</div></div></div></div>
+  {% endfor %}
+</div>
+{% if full and show_cost and bd.front_sqft %}<p class="small text-muted mt-n2">Boards, laminate and hardware: ₹{{ (bd.per_sqft * (1 if units.area_label() == 'sqft' else 10.7639))|inr(0) }} per {{ units.area_label() }} of front. Labour not included.</p>{% endif %}
+
+<div class="card shadow-sm border-0 mb-3 {{ '' if full else 'ws-locked' }}"><div class="card-body">
+  <h6 class="fw-bold">What to buy</h6>
+  <div class="{{ '' if full else 'ws-blur' }}">
+  {% if bd.unknown_materials %}<div class="alert alert-warning py-1 small">Parts on a board that isn't in Workshop settings: {{ bd.unknown_materials|join(', ') }}.</div>{% endif %}
+  <div class="table-responsive"><table class="table table-sm mb-2">
+    <thead><tr><th>Item</th><th class="text-end">Quantity</th>{% if show_cost %}<th class="text-end">Rate</th><th class="text-end">Amount</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for b in (bd.boards if full else [{'name': '18mm Carcass Ply', 'size': '', 'sheets': 12, 'price': 0, 'cost': 0, 'parts': 0}]) %}
+      <tr><td>{{ b.name }} <span class="text-muted small">{{ b.size }}{% if b.parts %} · {{ b.parts }} parts{% endif %}</span></td><td class="text-end">{{ b.sheets }} sheet{{ 's' if b.sheets != 1 }}</td>
+        {% if show_cost %}<td class="text-end">₹{{ b.price|inr(0) }}</td><td class="text-end">₹{{ b.cost|inr(0) }}</td>{% endif %}</tr>
+    {% endfor %}
+    {% for l in (bd.laminate if full else []) %}
+      <tr><td>{{ l.name }}</td><td class="text-end">{{ l.sheets }} sheet{{ 's' if l.sheets != 1 }}</td>
+        {% if show_cost %}<td class="text-end">₹{{ l.price|inr(0) }}</td><td class="text-end">₹{{ l.cost|inr(0) }}</td>{% endif %}</tr>
+    {% endfor %}
+    {% for h in (bd.hardware if full else []) %}
+      <tr><td>{{ h.name }}</td><td class="text-end">{{ '%g'|format(h.qty) }} {{ h.unit }}</td>
+        {% if show_cost %}<td class="text-end">₹{{ h.rate|inr(0) }}</td><td class="text-end">₹{{ h.cost|inr(0) }}</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+    {% if full and show_cost %}<tfoot><tr class="fw-bold"><td colspan="3">Material cost</td><td class="text-end">₹{{ bd.material|inr(0) }}</td></tr></tfoot>{% endif %}
+  </table></div>
+  {% if full %}<p class="small text-muted mb-0">Sheets are worked out from the parts' area plus wastage. Your cutting software may fit them in fewer.</p>{% endif %}
+  </div>
+  {% if not full %}{{ locked('Sheets per board, laminate, edge band and hardware') }}{% endif %}
+</div></div>
+
+{% for c in bd.cabinets %}
+<div class="card shadow-sm border-0 mb-3"><div class="card-body">
+  <div class="d-flex flex-wrap justify-content-between gap-2">
+    <h6 class="fw-bold mb-1">{{ c.name }} <span class="text-muted fw-normal small">· {{ c.room }}{% if c.n > 1 %} · {{ c.n }} of these{% endif %}</span></h6>
+    <span class="small text-muted">{{ c.type }} · {{ '%g'|format(c.W|round(1)) }} × {{ '%g'|format(c.H|round(1)) }} × {{ '%g'|format(c.D|round(1)) }} mm (W × H × D)</span>
+  </div>
+  {% for n in c.notes %}<div class="alert alert-warning py-1 px-2 small mb-1">{{ n }}</div>{% endfor %}
+  <div class="row g-3">
+    <div class="col-lg-5"><div class="ws-drawing" data-i="{{ loop.index0 }}"></div>
+      <div class="small text-muted mt-1">Tap the drawing to open or close the doors.{% if full %} Point at a part in the list to see it.{% endif %}</div></div>
+    <div class="col-lg-7 {{ '' if full else 'ws-locked' }}">
+      <div class="{{ '' if full else 'ws-blur' }}">
+      <div class="table-responsive"><table class="table table-sm ws-parts mb-1" data-i="{{ loop.index0 }}">
+        <thead><tr><th>Part</th><th class="text-end">Size (mm)</th><th class="text-end">Qty</th><th>Board</th><th>Edge</th></tr></thead>
+        <tbody>
+        {% set sample = [{'part': 'Side', 'length': 2100, 'width': 560, 'qty': 2, 'material': 'Carcass board', 'edge': 'L1', 'how': ''},
+                         {'part': 'Shelf', 'length': 864, 'width': 540, 'qty': 4, 'material': 'Carcass board', 'edge': 'L1', 'how': ''},
+                         {'part': 'Shutter', 'length': 2097, 'width': 447, 'qty': 2, 'material': 'Shutter board', 'edge': 'L1L2W1W2', 'how': ''}] %}
+        {% for p in (c.parts if full else sample) %}
+          <tr data-part="{{ p.part }}"><td>{{ p.part }}<div class="ws-how">{{ p.how }}</div></td>
+            <td class="text-end text-nowrap">{{ '%g'|format(p.length) }} × {{ '%g'|format(p.width) }}</td><td class="text-end">{{ p.qty }}</td>
+            <td class="small">{{ p.material }}</td><td class="small">{{ p.edge or '–' }}</td></tr>
+        {% endfor %}
+        </tbody></table></div>
+      {% if full %}<div class="small text-muted">{{ c.parts|sum(attribute='qty') }} parts{% if c.hinges %} · {{ c.hinges }} hinges{% endif %}{% if c.handles %} · {{ c.handles }} handles{% endif %}{% if c.channels %} · {{ c.channels }} pair{{ 's' if c.channels > 1 }} of drawer channels{% endif %}{% if c.legs %} · {{ c.legs }} legs{% endif %}{% if c.rods %} · {{ c.rods }} hanging rod{{ 's' if c.rods > 1 }}{% endif %}</div>{% endif %}
+      </div>
+      {% if not full %}{{ locked(c.parts|sum(attribute='qty') ~ ' parts to cut, with sizes and edge band') }}{% endif %}
+    </div>
+  </div>
+</div></div>
+{% endfor %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>window.KI_UNITS = {{ units.js()|tojson }};</script>
+<script src="{{ asset_url('js/workshop_units.js') }}"></script>
+<script src="{{ asset_url('js/cabdesign.js') }}"></script>
+<script>
+(function () {
+  const cabs = {{ drawings|tojson }}, cut = {{ cut|tojson }};
+  document.querySelectorAll('.ws-drawing').forEach((el) => {
+    const c = cabs[+el.dataset.i];
+    const d = CabDesign(el, {editable: false, open: true});
+    d.set({W: c.W, H: c.H, type: c.type, style: c.style, cut, back: c.back, u: 1, fmt: WSU.fmt, parseW: WSU.parse},
+          {layout: c.layout});
+    const table = document.querySelector(`.ws-parts[data-i="${el.dataset.i}"]`);
+    if (table) table.querySelectorAll('tr[data-part]').forEach((tr) => {
+      tr.addEventListener('mouseenter', () => d.highlight(CabDesign.partKeys(tr.dataset.part)));
+      tr.addEventListener('mouseleave', () => d.highlight(null));
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -371,6 +371,29 @@ ARTICLES = [
          summary='Everything to buy for the job, grouped, to copy or WhatsApp to suppliers.',
          tags='material list purchase buy order supplier sheets hardware',
          steps=['Open the quotation and tap the material list button.', 'Tick or change what\'s needed.', 'Copy or WhatsApp each group to its supplier.']),
+    dict(id='design-inside', title='Design a wardrobe or unit (doors, shelves, drawers)', link='projects.list_projects', needs='workshop',
+         summary='Draw the inside of a carpentry line to scale; the quotation\'s Cut list is worked out from it.',
+         tags='design inside wardrobe kitchen unit cabinet doors shelves drawers hanging rod loft tv drawing workshop carpentry sections',
+         steps=['Edit the quotation. Type the line\'s size first: Length is the unit\'s width, Width its height (tick "Width is the height" if you typed them the other way).',
+                'Tap Design under the item\'s name (it shows on wardrobes, kitchen units, lofts, TV units and other carpentry).',
+                'Choose the kind and the depth, then a starting layout, or set Sections, Doors, Shelves, Drawers and Hanging rod yourself.',
+                'Tap a section in the drawing to change it, drag a divider to resize it, and drag shelves, drawers or the rod up and down.',
+                'Tap Done, then save the quotation. The line shows what\'s inside; tap it to change it.']),
+    dict(id='cut-list', title='Cut list: parts to cut, sheets and the supplier order', link='projects.list_projects', needs='workshop',
+         summary='Every part of the designed units with its size, board and edge band; sheets per board, laminate, edge band, hardware and the cost.',
+         tags='cut list cutting parts sheets boards plywood laminate edge band hardware hinges channels order supplier workshop carpenter optimizer csv',
+         steps=['Open the quotation and tap Cut list (design at least one line first).',
+                'Each designed unit shows its drawing and its parts; point at a part to see it in the drawing.',
+                'What to buy lists sheets per board, laminate, edge band and hardware (admins see the cost).',
+                'Tap File for cutting software for a spreadsheet of every part in mm, or Send order to WhatsApp the list to your supplier.',
+                'The cut list, sheets and order come with the Workshop plan; on other plans and the free trial you can design and see the drawings.']),
+    dict(id='workshop-settings', title='Boards, prices and rules for the cut list', link='workshop.settings', admin=True, needs='workshop',
+         summary='Your boards and their prices, laminate, edge band, hardware, kinds of cabinet and how your carpenter sizes parts.',
+         tags='workshop settings boards plywood price sheet laminate edge band hinge handle channel kinds cabinet depth shutter gap rules',
+         steps=['Open Admin → Workshop.',
+                'Add your boards (thickness, sheet size, price a sheet) and choose which is used for carcass, shutters, drawer boxes and backs.',
+                'Fill in laminate, edge band, wastage and hardware prices (the ones there are samples).',
+                'Check the kinds of cabinet and their usual depth, and the rules (shutter gap, shelf set-back, drawer clearances, hinges by height). Save.']),
     dict(id='ai-draft', title='Draft a quotation from a WhatsApp message or notes (AI)', link='projects.create_project', needs='ai_draft',
          summary='Paste the customer\'s requirements: the quotation is filled in with your own items and rates.',
          tags='ai draft message whatsapp notes paste automatic photo site notes',
@@ -430,6 +453,11 @@ def flags():
     try:
         from . import material_list
         out['material_list'] = material_list.available()
+    except Exception:
+        pass
+    try:
+        from . import workshop
+        out['workshop'] = workshop.available()
     except Exception:
         pass
     try:

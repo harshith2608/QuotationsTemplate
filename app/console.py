@@ -1266,6 +1266,11 @@ def features_page():
         helpers = {k: platform_switch.console_value(f['switch']) for k, f in ai_tools.FEATURES.items()}
     except Exception:
         mat_on, helpers = False, {k: False for k in ai_tools.FEATURES}
+    from . import workshop
+    try:
+        ws_on = platform_switch.console_value(workshop.SWITCH_KEY)
+    except Exception:
+        ws_on = False
     from . import business, subscription, welcome
     try:
         saved = business.parse_kinds(platform_switch.console_value(business.KINDS_KEY, raw=True))
@@ -1286,7 +1291,7 @@ def features_page():
         self_serve = False
     telegram = {'token': bool(os.environ.get('TELEGRAM_BOT_TOKEN')), 'on': notify.enabled(),
                 'console': bool(os.environ.get('CONSOLE_URL'))}
-    return render_template('console/features.html', ai=ai, mat_on=mat_on, helpers=helpers, kinds=kinds, telegram=telegram,
+    return render_template('console/features.html', ai=ai, mat_on=mat_on, ws_on=ws_on, helpers=helpers, kinds=kinds, telegram=telegram,
                            self_serve=self_serve,
                            call_hours=call_hours, call_days=callbook.DAYS, call_next=call_next, call_blocks=call_blocks,
                            today_ist=(datetime.utcnow() + callbook.IST).date().isoformat(),
@@ -1318,6 +1323,19 @@ def material_list_switch():
     flash('Material list is ' + ('on for every trial and customer (within a minute).' if on else
                                  'off for every trial and customer (within a minute).'), 'ok')
     return redirect(url_for('console.features_page') + '#material-list')
+
+
+@console_bp.route('/features/workshop', methods=['POST'])
+@login_required
+def workshop_switch():
+    """Workshop (app/workshop.py): the cabinet designer and cut list, on or off for every trial and customer."""
+    from . import platform_switch, workshop
+    on = request.form.get('on') == '1'
+    platform_switch.set_switch(workshop.SWITCH_KEY, on)
+    audit('workshop', None, 'on' if on else 'off')
+    flash('Workshop is ' + ('on for every trial and customer (within a minute).' if on else
+                            'off for every trial and customer (within a minute).'), 'ok')
+    return redirect(url_for('console.features_page') + '#workshop')
 
 
 @console_bp.route('/features/call-hours', methods=['POST'])
