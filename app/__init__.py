@@ -165,8 +165,12 @@ def create_app(config_name='default'):
     # Serve static files efficiently in production (Gunicorn doesn't serve them)
     # autorefresh=True in development so edited JS/CSS is served without restart
     is_dev = config_name in ('development', 'default')
+    def _cdn_keeps_video(headers, path, url):
+        # the website's demo video (~3 MB, versioned by asset_url's ?v=): let the CDN keep it rather than the app serving every play
+        if url.startswith('/static/video/'):
+            headers['Cache-Control'] = 'public, max-age=86400, s-maxage=31536000'
     app.wsgi_app = WhiteNoise(app.wsgi_app, root='static/', prefix='static',
-                              autorefresh=is_dev)
+                              autorefresh=is_dev, add_headers_function=_cdn_keeps_video)
 
     # Razorpay webhook is called by Razorpay servers — exempt from CSRF
     from .projects import razorpay_webhook

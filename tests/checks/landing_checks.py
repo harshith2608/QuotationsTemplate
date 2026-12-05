@@ -20,9 +20,15 @@ ok('every free-trial button opens the trial form', t.count('href="/free-trial" d
 ok('trial pop-up with the form is on the page', 'id="trialDialog"' in t and 'name="business_type" value="other"' in t)
 ok('display number formatted', '+91 98765 43210' in t)
 ok('product name applied everywhere', 'QuoteRoom' not in t and t.count('Sitequote') >= 8 and 'Sitequote%2012-month' in t)
-ok('1-minute demo video at the top: thumbnail only, YouTube loads on tap (no-cookie)',
-   'data-yt="cJgZoWVaB80"' in t and t.index('class="hero-video"') < t.index('id="try"') and '<iframe' not in t
-   and 'youtube-nocookie.com/embed/' in t)
+ok('demo at the top: silent looping laptop video, served from the site, with a poster; no YouTube player on the page',
+   'class="demo-loop" autoplay muted loop playsinline' in t and 'video/quoteroom-demo.mp4?v=' in t
+   and 'video/quoteroom-demo.jpg?v=' in t and t.index('class="hero-video"') < t.index('id="try"') and '<iframe' not in t)
+ok('the 1-minute walkthrough is a plain link to YouTube', 'href="https://www.youtube.com/watch?v=cJgZoWVaB80"' in t)
+v = c.get('/static/video/quoteroom-demo.mp4')
+ok('demo video file is served, small enough for the site, and kept by the CDN',
+   v.status_code == 200 and v.mimetype == 'video/mp4' and len(v.data) < 4_000_000
+   and 's-maxage=' in v.headers.get('Cache-Control', ''))
+ok('demo poster is served', c.get('/static/video/quoteroom-demo.jpg').status_code == 200)
 ok('sample quote card still on the page', 'id="qcForm"' in t and 'id="qcTotal"' in t)
 ok('unit-neutral steps', 'in ft and in; sqft' not in t and 'your own unit' in t)
 ok('demo button → this site login', 'href="/login" data-demo>Try it now' in t)
