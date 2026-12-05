@@ -29,11 +29,20 @@
           aren't in the live demo: try them in the free trial.</span></p>{% endif %}
       </div>
 
-      <!-- The 1-minute demo: only a thumbnail loads until someone taps play (no YouTube scripts or cookies before that) -->
+      <!-- The app at work: a silent, looping laptop recording (tools/tutorials/site_demo.py), same file on phones.
+           The longer walkthrough with the customer's side stays on YouTube, linked below (no YouTube scripts here). -->
       <figure class="hero-video">
-        <button class="yt" type="button" data-yt="{{ demo_video }}" aria-label="Play the 1-minute demo"
-                style="background-image:url('https://i.ytimg.com/vi/{{ demo_video }}/maxresdefault.jpg'), url('https://i.ytimg.com/vi/{{ demo_video }}/hqdefault.jpg')"></button>
-        <figcaption><strong>Watch: 1 minute.</strong> A quotation made on a laptop, then opened and accepted by the customer on her phone.</figcaption>
+        <div class="laptop">
+          <video class="demo-loop" autoplay muted loop playsinline preload="auto" disablepictureinpicture disableremoteplayback
+                 controlslist="nodownload nofullscreen noremoteplayback" tabindex="-1"
+                 poster="{{ asset_url('video/quoteroom-demo.jpg') }}" data-phone-poster="{{ asset_url('video/quoteroom-demo-phone.jpg') }}"
+                 aria-label="{{ product }} demo: log in, start a quotation from a template, type the sizes, save and open the PDF">
+            <source src="{{ asset_url('video/quoteroom-demo-phone.mp4') }}" type="video/mp4" media="(max-width: 600px)">
+            <source src="{{ asset_url('video/quoteroom-demo.mp4') }}" type="video/mp4">
+          </video>
+        </div>
+        <figcaption><strong>The app at work, in under a minute:</strong> start from a template, type the sizes, open the PDF.
+          <a href="https://www.youtube.com/watch?v={{ demo_video }}" target="_blank" rel="noopener">Watch the 1-minute walkthrough with sound →</a></figcaption>
       </figure>
     </div>
   </section>
@@ -322,17 +331,18 @@ document.querySelectorAll('.tier-switch button').forEach(b => b.addEventListener
   document.querySelectorAll('.tier-switch button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   document.querySelector('.tier-ai-note').hidden = !ai;
 }));
-// The demo video: load the YouTube player only when someone taps play (privacy-enhanced mode)
-document.querySelectorAll('.hero-video .yt').forEach(b => b.addEventListener('click', () => {
-  const f = document.createElement('iframe');
-  f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(b.dataset.yt) + '?autoplay=1&rel=0&playsinline=1';
-  f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-  f.title = b.getAttribute('aria-label');
-  const box = document.createElement('div');
-  box.className = 'yt playing';
-  box.appendChild(f);
-  b.replaceWith(box);
-}, { once: true }));
+// The demo loop: plays by itself, always (also with Reduce Motion on: the owner wants it just playing). Phones get the taller (4:3) cut. Some phones refuse to
+// autoplay (e.g. an iPhone in Low Power Mode): then it starts on the visitor's first touch anywhere on the page.
+document.querySelectorAll('video.demo-loop').forEach(v => {
+  v.muted = true; v.defaultMuted = true;
+  if (window.matchMedia('(max-width: 600px)').matches && v.dataset.phonePoster) v.poster = v.dataset.phonePoster;
+  v.controls = false;                       // never the player's buttons: it just plays
+  // never paused once playing: a phone that blocked autoplay would block a restart too
+  const play = () => { if (!v.paused) return; const p = v.play(); if (p && p.catch) p.catch(() => {}); };
+  ['touchstart', 'touchend', 'click', 'scroll', 'keydown'].forEach(e => document.addEventListener(e, play, { passive: true }));
+  v.addEventListener('canplay', play);
+  play();
+});
 (function () {
   'use strict';
 
