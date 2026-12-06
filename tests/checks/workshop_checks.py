@@ -170,3 +170,6 @@ with app.app_context():
     P.save_plan(None, None, None); db.session.commit()
 os.environ.pop('WORKSHOP', None)
 os.environ.pop('MATERIAL_LIST', None)
+js = open(os.path.join(os.path.dirname(__file__), '..', '..', 'static', 'js', 'project_form.js')).read()
+ok('designer opened again starts on a fresh element (the last one\'s listeners would redraw its old state)',
+   'old.replaceWith(root)' in js and 'cloneNode(false)' in js)

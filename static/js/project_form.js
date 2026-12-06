@@ -268,9 +268,10 @@ function openDesign(rk, ik) {
   document.getElementById('dsg_exposed').value = String((d && d.exposed) || 0);
   document.getElementById('dsg_swap').checked = !!(d && d.swap);
   document.getElementById('dsg_remove').classList.toggle('d-none', !d);
-  const root = document.getElementById('dsg_cd');
-  root.innerHTML = '';
+  // a fresh element each time: the last designer's listeners stay on the old one (they would redraw its old state)
+  const old = document.getElementById('dsg_cd'), root = old.cloneNode(false);
   root.className = '';
+  old.replaceWith(root);
   _dsg = {rk, ik, cd: CabDesign(root, {editable: true, onChange: _dsgCheck})};
   _dsgSize();
   const cfg = _dsgCfg();
