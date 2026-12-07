@@ -20,7 +20,7 @@ def _guard():
 @admin_required
 def plan_page():
     _guard()
-    from . import ai_tools, plan as plan_mod
+    from . import ai_tools, plan as plan_mod, workshop
     status = load_status()
     from . import pricing
     data = pricing.load()
@@ -28,6 +28,7 @@ def plan_page():
                            offered=pricing.offered(data), pricing=pricing, pricing_data=data,
                            ai_pool=ai_tools.pool(), ai_allowance={k: ai_tools.allowance(k) for k in ai_tools.ALLOWANCE},
                            addon=plan_mod.ADDON, addon_uses=plan_mod.ADDON_USES, ai_on=any(ai_tools.available(f) for f in ai_tools.FEATURES),
+                           workshop_on=workshop.available(),
                            payments=subscription.history(tenancy.current_slug()),
                            autopay=subscription.current_subscription(tenancy.current_slug()),
                            key_id=subscription._env('PLATFORM_RAZORPAY_KEY_ID'))

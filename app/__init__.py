@@ -149,6 +149,8 @@ def create_app(config_name='default'):
     app.register_blueprint(help_bp)
     from .referrals_bp import referrals_bp
     app.register_blueprint(referrals_bp)
+    from .workshop_bp import workshop_bp
+    app.register_blueprint(workshop_bp)
     app.before_request(block_demo_writes)
     from .demo import count_demo_use, count_site_visit
     app.after_request(count_demo_use)
@@ -258,10 +260,15 @@ def create_app(config_name='default'):
                 welcome_bar = welcome.bar(request.endpoint, request.view_args or {})
             except Exception:
                 welcome_bar = None
-        ai_import_on = material_list_on = False
+        ai_import_on = material_list_on = workshop_on = False
         if current_user.is_authenticated and current_user.is_admin:
             from . import ai_import             # Bring your old quotation: one switch for every business
             ai_import_on = ai_import.available()
+            from . import workshop              # Admin → Workshop: one switch for every business
+            try:
+                workshop_on = workshop.available()
+            except Exception:
+                workshop_on = False
             if request.endpoint == 'admin.rates':
                 from . import material_list     # the Material rules link: one switch for every business
                 material_list_on = material_list.available()
@@ -277,7 +284,7 @@ def create_app(config_name='default'):
                 help_card = {'booked': callbook.booked(), 'whatsapp': callbook.whatsapp_url()}
         from . import business
         from .marketing import call_url
-        return {'biz': business.profile(), 'help_card': help_card, 'call_url': call_url(), 'demo_guide': demo_guide, 'ai_import_on': ai_import_on, 'material_list_on': material_list_on, 'now': datetime.utcnow(), 'unread_notifications_count': unread_count, 'units': units,
+        return {'biz': business.profile(), 'help_card': help_card, 'call_url': call_url(), 'demo_guide': demo_guide, 'ai_import_on': ai_import_on, 'material_list_on': material_list_on, 'workshop_on': workshop_on, 'now': datetime.utcnow(), 'unread_notifications_count': unread_count, 'units': units,
                 'setup_banner': setup_banner, 'welcome_bar': welcome_bar,
                 'companies_on': _companies_on(current_user), 'no_rates': g.get('no_rates', False), 'hide_unit_rates': _hide_unit_rates(), 'nos_on_rate': __import__('app.boq', fromlist=['nos_on_rate']).nos_on_rate(), 'brand': get_brand(), 'app_brand': g.get('app_brand') or get_brand(), 'catalog': catalog, 'demo_mode': demo_enabled(),
                 'marketing_mode': marketing_enabled(), 'refer_on': _refer_on(current_user), **_plan_context(current_user)}

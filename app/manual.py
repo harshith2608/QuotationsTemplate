@@ -351,6 +351,21 @@ ARTICLES = [
          steps=['Open Admin → Settings → Company for name, address and phone.',
                 'Open Settings → Appearance for the logo and colours.',
                 'The company name, GSTIN and logo lock once saved: ask support to change them.']),
+    dict(id='other-companies', title='Add your other companies', link='admin.companies', admin=True, needs='other_companies',
+         summary='A second firm with its own name, logo, GSTIN, contact and payment details.',
+         tags='other company companies firm firms second another business brand gstin logo multiple sister concern',
+         steps=['Open Admin → Other companies.',
+                'Fill in the company\'s name, GSTIN, phone, email, address and tagline, and its UPI or bank details if it has its own (leave them empty to use your main company\'s). Add its logo.',
+                'Save. The name, GSTIN and logo lock once saved: message us on Support to correct them.',
+                'Then choose it on each quotation that is from it (see "Send a quotation from another company").']),
+    dict(id='quote-from-company', title='Send a quotation from another company', link='projects.list_projects', needs='other_companies',
+         summary='Pick which of your companies a quotation is from: its name, logo and details go on the PDF and link.',
+         tags='from company firm choose select change other companies second firm brand logo gstin which company',
+         steps=['Save the quotation first, then open it from Quotations.',
+                'Under the customer\'s name, change "From" to the company it is from. It saves straight away.',
+                'Its PDF, link, WhatsApp and email now use that company\'s name, logo, GSTIN, contact and payment details.',
+                'New quotations start from your main company: change "From" on each one that is from another company.',
+                'Once a quotation has an invoice, its company can\'t be changed: cancel the invoice first.']),
     dict(id='colours', title='Colours and look of the app', link='admin.settings', admin=True, tab='appearance',
          summary='Pick a theme or your own colours and fonts.',
          tags='colour color theme brand look font style appearance',
@@ -370,7 +385,32 @@ ARTICLES = [
     dict(id='material-list', title='Material list for a job', link='projects.list_projects', needs='material_list',
          summary='Everything to buy for the job, grouped, to copy or WhatsApp to suppliers.',
          tags='material list purchase buy order supplier sheets hardware',
-         steps=['Open the quotation and tap the material list button.', 'Tick or change what\'s needed.', 'Copy or WhatsApp each group to its supplier.']),
+         steps=['Open the quotation and tap the material list button.', 'Tick or change what\'s needed.', 'Copy or WhatsApp each group to its supplier.',
+                'On the Workshop plan, items you designed (wardrobes, units…) come from their cut list: exact sheets per board, laminate, edge band and hardware; the rest from your material rules.']),
+    dict(id='design-inside', title='Design a wardrobe or unit (doors, shelves, drawers)', link='projects.list_projects', needs='workshop',
+         summary='Draw the inside of a carpentry line to scale; the quotation\'s Cut list is worked out from it.',
+         tags='design inside wardrobe kitchen unit cabinet doors shelves drawers hanging rod loft tv drawing workshop carpentry sections',
+         steps=['Edit the quotation. Type the line\'s size first: Length is the unit\'s width, Width its height (tick "Width is the height" if you typed them the other way).',
+                'Tap Design under the item\'s name (it shows on wardrobes, kitchen units, lofts, TV units and other carpentry).',
+                'Choose the kind and the depth, then a starting layout, or set Sections, Doors, Shelves, Drawers and Hanging rod yourself.',
+                'Tap a section in the drawing to change it, drag a divider to resize it, and drag shelves, drawers or the rod up and down.',
+                'Tap Done, then save the quotation. The line shows what\'s inside; tap it to change it.']),
+    dict(id='cut-list', title='Cut list: parts to cut, sheets and the supplier order', link='projects.list_projects', needs='workshop',
+         summary='Every part of the designed units with its size, board and edge band; sheets per board, laminate, edge band, hardware and the cost.',
+         tags='cut list cutting parts sheets boards plywood laminate edge band hardware hinges channels order supplier workshop carpenter optimizer csv',
+         steps=['Open the quotation and tap Cut list (design at least one line first).',
+                'Each designed unit shows its drawing and its parts; point at a part to see it in the drawing.',
+                'What to buy lists sheets per board, laminate, edge band and hardware. Admins see the cost: material, other costs and labour, for the job and for each item.',
+                'That cost goes into the quotation\'s estimated profit for each designed item (a cost typed on the line still wins), and the material list uses the exact sheets and hardware.',
+                'Tap File for cutting software for a spreadsheet of every part in mm, or Send order to WhatsApp the list to your supplier.',
+                'The cut list, sheets and order come with the Workshop plan; on other plans and the free trial you can design and see the drawings.']),
+    dict(id='workshop-settings', title='Boards, prices and rules for the cut list', link='workshop.settings', admin=True, needs='workshop',
+         summary='Your boards and their prices, laminate, edge band, hardware, kinds of cabinet and how your carpenter sizes parts.',
+         tags='workshop settings boards plywood price sheet laminate edge band hinge handle channel kinds cabinet depth shutter gap rules',
+         steps=['Open Admin → Workshop.',
+                'Add your boards (thickness, sheet size, price a sheet) and choose which is used for carcass, shutters, drawer boxes and backs.',
+                'Fill in laminate, edge band, wastage and hardware prices (the ones there are samples), and your labour per sqft of front and other costs (glue, screws…) for the profit.',
+                'Check the kinds of cabinet and their usual depth, and the rules (shutter gap, shelf set-back, drawer clearances, hinges by height). Save.']),
     dict(id='ai-draft', title='Draft a quotation from a WhatsApp message or notes (AI)', link='projects.create_project', needs='ai_draft',
          summary='Paste the customer\'s requirements: the quotation is filled in with your own items and rates.',
          tags='ai draft message whatsapp notes paste automatic photo site notes',
@@ -430,6 +470,16 @@ def flags():
     try:
         from . import material_list
         out['material_list'] = material_list.available()
+    except Exception:
+        pass
+    try:
+        from . import workshop
+        out['workshop'] = workshop.available()
+    except Exception:
+        pass
+    try:
+        from . import profiles
+        out['other_companies'] = profiles.enabled()
     except Exception:
         pass
     try:

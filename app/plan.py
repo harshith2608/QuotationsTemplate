@@ -30,17 +30,23 @@ PLANS = {
     '3m_ai':  '3-month plan with AI',
     '6m_ai':  '6-month plan with AI',
     '1y_ai':  '12-month plan with AI',
+    '1m_ws':  'Monthly Workshop plan',     # AI + the cabinet designer and cut list (app/workshop.py)
+    '3m_ws':  '3-month Workshop plan',
+    '6m_ws':  '6-month Workshop plan',
+    '1y_ws':  '12-month Workshop plan',
     'ai40':   '40 AI uses',            # the add-on (not a plan): ADDON_USES more AI uses, kept until used
     'custom': 'Plan',
 }
 DEFAULT_LENGTH = {'trial': '7d', '1m': '1m', '3m': '3m', '6m': '6m', '1y': '1y', '1m_ai': '1m', '3m_ai': '3m',
-                  '6m_ai': '6m', '1y_ai': '1y'}
-PAID = ('1m', '3m', '6m', '1y', '1m_ai', '3m_ai', '6m_ai', '1y_ai')   # every paid plan (pricing.ALL); which are
+                  '6m_ai': '6m', '1y_ai': '1y', '1m_ws': '1m', '3m_ws': '3m', '6m_ws': '6m', '1y_ws': '1y'}
+PAID = ('1m', '3m', '6m', '1y', '1m_ai', '3m_ai', '6m_ai', '1y_ai', '1m_ws', '3m_ws', '6m_ws', '1y_ws')   # every paid plan (pricing.ALL); which are
                                          # offered now, and at what price: the console's Pricing (app/pricing.py)
-AUTOPAY = ('1m', '1m_ai')                # monthly: paid once for a month, or by autopay (a Razorpay subscription)
+AUTOPAY = ('1m', '1m_ai', '1m_ws')                # monthly: paid once for a month, or by autopay (a Razorpay subscription)
                                          # until cancelled, which the business turns on in Plan & billing
 LEGACY = ()                              # (plans switched off in Pricing stay valid for records and payments by hand)
-AI_PLANS = ('1m_ai', '3m_ai', '6m_ai', '1y_ai')   # plans with the bigger AI allowance (app/ai_tools.py)
+WORKSHOP_PLANS = ('1m_ws', '3m_ws', '6m_ws', '1y_ws')   # the cabinet designer and cut list (app/workshop.py)
+AI_PLANS = ('1m_ai', '3m_ai', '6m_ai', '1y_ai') + WORKSHOP_PLANS   # the bigger AI allowance (app/ai_tools.py):
+                                                                  # Workshop includes AI
 ADDON, ADDON_USES = 'ai40', 40           # bought on its own, on a paid plan: more AI uses
 
 
@@ -54,7 +60,7 @@ def short(plan):
     if plan == ADDON:
         return f'{ADDON_USES} AI uses'
     months = {'1m': '1 month', '3m': '3 months', '6m': '6 months', '1y': '12 months'}.get(length_of(plan) or '', PLANS.get(plan, plan))
-    return months + (' with AI' if plan in AI_PLANS else '')
+    return months + (' Workshop' if plan in WORKSHOP_PLANS else ' with AI' if plan in AI_PLANS else '')
 
 REMIND_DAYS = 15        # paid plans: reminder banner this many days before the end
 MONTH_REMIND_DAYS = 5   # …a month paid once (not by autopay): the last 5 days
@@ -194,8 +200,10 @@ def renew(length, plan_name=None):
     base = status.ends_on if status.has_limit and start <= status.grace_until else start
     key = length.strip().lower()
     new_plan = {'1m': '1m', '3m': '3m', '6m': '6m', '1y': '1y', '12m': '1y'}.get(key)
-    if new_plan and status.plan in AI_PLANS:
-        new_plan += '_ai'                    # renewing keeps the AI plan
+    if new_plan and status.plan in WORKSHOP_PLANS:
+        new_plan += '_ws'                    # renewing keeps the level
+    elif new_plan and status.plan in AI_PLANS:
+        new_plan += '_ai'
     new_plan = plan_name or new_plan or status.plan or 'custom'
     save_plan(new_plan, base, add_length(base, length))
     if has_app_context():

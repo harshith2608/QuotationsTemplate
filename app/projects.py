@@ -122,6 +122,9 @@ def _form_catalog(project, rooms=None):
     cat['plywood_form'] = ply
     from . import layout
     cat['room_descriptions'] = layout.description_options()
+    from . import cutlist, workshop
+    cat['workshop_form'] = (dict(cutlist.designer_config(cutlist.load_settings()), checkUrl=url_for('workshop.check'))
+                            if workshop.available() else None)
     from . import boq
     ready = boq.ready()
     has_boq = ready and project is not None and any(
@@ -215,7 +218,14 @@ def _save_project_data(project, rooms_data, remember=True):
     boq_used = []
     # Photos on lines (kept even if the feature is turned off later: they're part of what was quoted)
     img_ok = item_images.valid_ids(i.get('image_id') for rd in rooms_data for i in rd.get('items', [])
-                                   if i.get('image_id')) if item_images.ready() else set()                        # BOQ lines on this quotation, to remember (boq.remember)
+                                   if i.get('image_id')) if item_images.ready() else set()
+    from . import cutlist, workshop
+    ws_ready = workshop.ready()        # designs are kept even if Workshop is turned off later
+
+    def _set_design(item, data):
+        d = cutlist.clean_design(data.get('design')) if ws_ready and data.get('design') else None
+        if d and item.length and item.width:
+            item.design = json.dumps(d)                        # BOQ lines on this quotation, to remember (boq.remember)
 
     for rd in rooms_data:
         room_name = rd.get('name', '').strip()
@@ -279,6 +289,8 @@ def _save_project_data(project, rooms_data, remember=True):
                     item.description = description
                 if img_ok and _int(id_.get('image_id')) in img_ok:
                     item.image_id = _int(id_.get('image_id'))
+                if kind == 'boq':
+                    _set_design(item, id_)
                 _set_cost(item, id_, room_name, cost_ok, kept_costs, per_area=False)
                 db.session.add(item)
                 grand_total += quantity * unit_price
@@ -323,6 +335,7 @@ def _save_project_data(project, rooms_data, remember=True):
                 item.description = description
             if img_ok and _int(id_.get('image_id')) in img_ok:
                 item.image_id = _int(id_.get('image_id'))
+            _set_design(item, id_)
             _set_cost(item, id_, room_name, cost_ok, kept_costs, per_area=True)
             item_ply = None
             if ply_ready:                      # only once the database has the column
@@ -975,6 +988,7 @@ def view_project(project_id):
                            can_change_stage=_can_change_stage(project),
                            can_edit=__import__('app.access', fromlist=['can_edit']).can_edit(project, current_user),
                            material_list_on=__import__('app.material_list', fromlist=['available']).available(),
+                           cut_list_on=__import__('app.workshop', fromlist=['available']).available(),
                            ai_check_on=__import__('app.ai_tools', fromlist=['available']).available('check'),
                            company=_company_picker(project), pdf_pick=_pdf_pick(project),
                            pages=__import__('app.photo_pages', fromlist=['for_project']).for_project(project.id)
@@ -1171,10 +1185,15 @@ def edit_project(project_id):
 
 def _build_rooms_json(project, rooms=None, costs=False):
     """costs: include your cost on each line (only for someone allowed to see them: item_costs.can_edit())."""
-    from . import boq, plywood, item_images, units
+    from . import boq, cutlist, plywood, item_images, units, workshop
     from . import layout
     boq_ready = boq.ready()
     img_ready = item_images.ready()
+    ws_ready = workshop.ready()
+
+    def design(item):
+        d = cutlist.design_of(item) if ws_ready else None
+        return {'design': d} if d else {}
 
     def cost(item):
         c = item.own_cost
@@ -1199,6 +1218,7 @@ def _build_rooms_json(project, rooms=None, costs=False):
                     **({'tbc': True} if item.price_to_follow else {}),
                     **({'finish': item.finish} if item.finish else {}),
                     **({'image_id': item.image_id} if img_ready and item.image_id else {}),
+                    **design(item),
                     **cost(item),
                     'plywood': plywood.item_plywood(item),
                     'count': (item.rate_factor if item.rate_factor != 1 else item.boq_count) if item.is_boq else item.count,

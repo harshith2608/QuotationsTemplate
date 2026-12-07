@@ -249,7 +249,7 @@ ok('autopay on: no "plan ends" banner or reminder; a month paid once: reminded i
    on.state == 'active' and SUB.due_reminder(on) is None and off.state == 'reminder' and SUB.due_reminder(off) == 'paid_3'
    and early.state == 'active' and SUB.due_reminder(early) is None
    and late.state == 'grace' and SUB.due_reminder(late) == 'paid_end')
-ok('the monthly plans: autopay, a month at a time, AI on the AI one', PM.AUTOPAY == ('1m', '1m_ai')
+ok('the monthly plans: autopay, a month at a time, AI on the AI one', PM.AUTOPAY == ('1m', '1m_ai', '1m_ws')
    and PM.length_of('1m') == '1m' and '1m_ai' in PM.AI_PLANS and str(PM.add_length(_date(2026, 1, 31), '1m')) == '2026-02-28')
 os.environ['PLATFORM_RAZORPAY_KEY_SECRET'] = 'test-secret'
 sig = _hmac.new(b'test-secret', b'pay_1|sub_1', _hl.sha256).hexdigest()

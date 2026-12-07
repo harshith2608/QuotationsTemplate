@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Workshop settings{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between mt-3 mb-2 gap-2">
+  <h4 class="mb-0 fw-bold ki-page-title"><i class="bi bi-tools me-2 text-primary"></i>Workshop</h4>
+</div>
+<p class="text-muted small mb-3">The boards, prices and rules each quotation's <strong>Cut list</strong> uses. Design a
+  wardrobe or unit from its line on the quotation (<em>Design</em> under the item's name); the cut list then gives every
+  part to cut, sheets per board, laminate, edge band, hardware and the supplier order. Sizes here are in mm.
+  The prices are samples: change them to yours.</p>
+{% if not full %}
+<div class="alert alert-warning py-2 small"><i class="bi bi-lock me-1"></i>You can design items and see the drawings.
+  The cut list, sheets and supplier order come with the <strong>Workshop plan</strong>.
+  {% if plan_url %}<a href="{{ plan_url }}" class="fw-semibold">Choose a plan</a>{% endif %}</div>
+{% endif %}
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+<div class="card shadow-sm border-0 mb-3"><div class="card-body">
+  <h6 class="fw-bold">Boards</h6>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-2" id="boards">
+    <thead><tr><th>Board</th><th style="width:90px">Thickness</th><th style="width:100px">Sheet length</th><th style="width:100px">Sheet width</th><th style="width:120px">Price a sheet (₹)</th><th></th></tr></thead>
+    <tbody>
+    {% for b in s.boards + [{}] %}
+      <tr><td><input class="form-control form-control-sm" name="b_name" value="{{ b.name or '' }}" placeholder="e.g. 18mm BWP Ply" aria-label="Board"></td>
+        <td><input class="form-control form-control-sm" name="b_thk" value="{{ b.thickness if b.thickness is not none else '' }}" inputmode="decimal" aria-label="Thickness, mm"></td>
+        <td><input class="form-control form-control-sm" name="b_len" value="{{ b.length or 2440 }}" inputmode="decimal" aria-label="Sheet length, mm"></td>
+        <td><input class="form-control form-control-sm" name="b_wid" value="{{ b.width or 1220 }}" inputmode="decimal" aria-label="Sheet width, mm"></td>
+        <td><input class="form-control form-control-sm" name="b_price" value="{{ b.price if b.price is not none else '' }}" inputmode="decimal" aria-label="Price a sheet"></td>
+        <td><button type="button" class="btn btn-link btn-sm text-danger p-0" onclick="this.closest('tr').remove()" aria-label="Remove">✕</button></td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  <button type="button" class="btn btn-outline-secondary btn-sm" onclick="addRow('boards')"><i class="bi bi-plus"></i> Add a board</button>
+  <div class="row g-2 mt-2">
+    {% for key, label in roles %}
+    <div class="col-sm-6 col-lg-3"><label class="form-label small mb-1">{{ label }}</label>
+      <select class="form-select form-select-sm" name="role_{{ key }}">{% for b in s.boards %}<option {{ 'selected' if b.name == s.roles[key] }}>{{ b.name }}</option>{% endfor %}</select></div>
+    {% endfor %}
+  </div>
+  <div class="form-text">Save after adding a board to choose it above.</div>
+</div></div>
+
+<div class="card shadow-sm border-0 mb-3"><div class="card-body">
+  <h6 class="fw-bold">Laminate, edge band and wastage</h6>
+  <div class="row g-2">
+    {% for key, label in [('outer_price', 'Outer laminate, ₹ a sheet'), ('inner_price', 'Inner liner, ₹ a sheet'), ('sheet_length', 'Laminate sheet length, mm'),
+                          ('sheet_width', 'Laminate sheet width, mm'), ('edge_band_per_m', 'Edge band, ₹ a metre'), ('wastage_board', 'Board wastage, %'),
+                          ('wastage_laminate', 'Laminate wastage, %'), ('wastage_edge', 'Edge band extra, %')] %}
+    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="lam_{{ key }}">{{ label }}</label>
+      <input class="form-control form-control-sm" id="lam_{{ key }}" name="lam_{{ key }}" value="{{ s.laminate[key] }}" inputmode="decimal"></div>
+    {% endfor %}
+  </div>
+</div></div>
+
+<div class="card shadow-sm border-0 mb-3"><div class="card-body">
+  <h6 class="fw-bold">Hardware prices (₹)</h6>
+  <div class="row g-2">
+    {% for key, label, unit in hardware %}
+    <div class="col-6 col-md-2"><label class="form-label small mb-1" for="hw_{{ key }}">{{ label }}{{ ' (pair)' if unit == 'pairs' }}</label>
+      <input class="form-control form-control-sm" id="hw_{{ key }}" name="hw_{{ key }}" value="{{ s.hardware[key] }}" inputmode="decimal"></div>
+    {% endfor %}
+  </div>
+</div></div>
+
+<div class="card shadow-sm border-0 mb-3"><div class="card-body">
+  <h6 class="fw-bold">Labour and other costs</h6>
+  <p class="small text-muted mb-2">For your profit: a designed item's cost is its boards, laminate, edge band and hardware,
+    plus these. A cost typed on a quotation line still wins. Never shown to customers.</p>
+  <div class="row g-2">
+    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="k_labour_per_sqft">Labour, ₹ per sqft of front</label>
+      <input class="form-control form-control-sm" id="k_labour_per_sqft" name="k_labour_per_sqft" value="{{ s.costing.labour_per_sqft }}" inputmode="decimal"></div>
+    <div class="col-6 col-md-3"><label class="form-label small mb-1" for="k_misc_pct">Other costs (glue, screws…), % of material</label>
+      <input class="form-control form-control-sm" id="k_misc_pct" name="k_misc_pct" value="{{ s.costing.misc_pct }}" inputmode="decimal"></div>
+  </div>
+</div></div>
+
+<div class="card shadow-sm border-0 mb-3"><div class="card-body">
+  <h6 class="fw-bold">Kinds of cabinet</h6>
+  <p class="small text-muted mb-2">Chosen when designing an item. <em>Rails</em>: two top rails instead of a full top (under a counter).
+    <em>Drawers on the face</em>: drawer fronts show (kitchen base); <em>behind doors</em>: inside a wardrobe.</p>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-2" id="types">
+    <thead><tr><th>Name</th><th>Top</th><th>Drawers</th><th style="width:80px">Legs</th><th style="width:90px">Brackets</th><th style="width:110px">Usual depth, mm</th><th></th></tr></thead>
+    <tbody>
+    {% for t in s.types + [{}] %}
+      <tr><td><input class="form-control form-control-sm" name="t_name" value="{{ t.name or '' }}" placeholder="e.g. Shoe rack" aria-label="Name"></td>
+        <td><select class="form-select form-select-sm" name="t_top" aria-label="Top">{% for x in tops %}<option value="{{ x }}" {{ 'selected' if x == t.top }}>{{ 'Full top' if x == 'Full' else 'Rails' }}</option>{% endfor %}</select></td>
+        <td><select class="form-select form-select-sm" name="t_drawers" aria-label="Drawers">{% for x in drawer_styles %}<option value="{{ x }}" {{ 'selected' if x == t.drawers }}>{{ 'Behind doors' if x == 'Internal' else 'On the face' }}</option>{% endfor %}</select></td>
+        <td><input class="form-control form-control-sm" name="t_legs" value="{{ t.legs or 0 }}" inputmode="numeric" aria-label="Legs"></td>
+        <td><input class="form-control form-control-sm" name="t_brackets" value="{{ t.brackets or 0 }}" inputmode="numeric" aria-label="Wall brackets"></td>
+        <td><input class="form-control form-control-sm" name="t_depth" value="{{ s.depths.get(t.name, '') if t.name else '' }}" inputmode="decimal" aria-label="Usual depth"></td>
+        <td><button type="button" class="btn btn-link btn-sm text-danger p-0" onclick="this.closest('tr').remove()" aria-label="Remove">✕</button></td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  <button type="button" class="btn btn-outline-secondary btn-sm" onclick="addRow('types')"><i class="bi bi-plus"></i> Add a kind</button>
+</div></div>
+
+<div class="card shadow-sm border-0 mb-3"><div class="card-body">
+  <h6 class="fw-bold">How parts are worked out</h6>
+  <p class="small text-muted mb-2">Your carpenter's method. Each part on the cut list shows the rule that gave its size.</p>
+  <div class="row g-2 mb-2">
+    {% for key, label in choice_fields %}
+    <div class="col-sm-6 col-lg-4"><label class="form-label small mb-1" for="c_{{ key }}">{{ label }}</label>
+      <select class="form-select form-select-sm" id="c_{{ key }}" name="c_{{ key }}">{% for v, l in choices[key] %}<option value="{{ v }}" {{ 'selected' if v == s.rules[key] }}>{{ l }}</option>{% endfor %}</select></div>
+    {% endfor %}
+  </div>
+  {% set ns = namespace(group='') %}
+  <div class="row g-2">
+  {% for key, label, group in cut_fields %}
+    {% if group != ns.group %}{% set ns.group = group %}<div class="col-12 small fw-semibold mt-2">{{ group }} <span class="text-muted fw-normal">(mm)</span></div>{% endif %}
+    <div class="col-6 col-md-4 col-lg-3"><label class="form-label small mb-1" for="c_{{ key }}">{{ label }}</label>
+      <input class="form-control form-control-sm" id="c_{{ key }}" name="c_{{ key }}" value="{{ s.rules[key] }}" inputmode="decimal"></div>
+  {% endfor %}
+  </div>
+  <div class="small fw-semibold mt-3">Hinges on a shutter</div>
+  <div class="d-flex flex-wrap gap-2 mt-1">
+    {% for upto, n in s.rules.hinge_rules + [[None, None]] %}
+    <div class="input-group input-group-sm" style="width:auto">
+      <span class="input-group-text">up to</span><input class="form-control" style="width:80px" name="h_upto" value="{{ upto if upto is not none else '' }}" inputmode="decimal" aria-label="Shutter height up to, mm">
+      <span class="input-group-text">mm:</span><input class="form-control" style="width:60px" name="h_n" value="{{ n if n is not none else '' }}" inputmode="numeric" aria-label="Hinges">
+      <span class="input-group-text">hinges</span></div>
+    {% endfor %}
+  </div>
+</div></div>
+
+<button class="btn btn-primary ki-btn-primary mb-4" type="submit"><i class="bi bi-check-circle me-1"></i>Save</button>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+function addRow(id) {
+  const tb = document.querySelector('#' + id + ' tbody'), last = tb.lastElementChild, row = last.cloneNode(true);
+  row.querySelectorAll('input').forEach((i) => { if (!/b_len|b_wid/.test(i.name)) i.value = /t_legs|t_brackets/.test(i.name) ? 0 : ''; });
+  tb.appendChild(row);
+  row.querySelector('input').focus();
+}
+</script>
+{% endblock %}

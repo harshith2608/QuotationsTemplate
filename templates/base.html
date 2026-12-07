@@ -98,6 +98,7 @@
                        ('admin.costs', 'graph-up-arrow', 'Costs & Profit'), ('admin.payment_settings', 'credit-card', 'Payment Settings'),
                        ('admin.settings', 'sliders', 'Settings'), ('admin.notifications', 'bell', 'Notifications')] %}
 {% if ai_import_on %}{% set admin_links = admin_links[:1] + [('admin.ai_import', 'magic', 'Import a quotation')] + admin_links[1:] %}{% endif %}
+{% if workshop_on %}{% set admin_links = admin_links[:5] + [('workshop.settings', 'tools', 'Workshop')] + admin_links[5:] %}{% endif %}
 {% if renew_in_app %}{% set admin_links = admin_links + [('plan.plan_page', 'credit-card-2-front', 'Plan & billing')] %}{% endif %}
 {% if companies_on %}{% set admin_links = admin_links + [('admin.companies', 'buildings', 'Other companies')] %}{% endif %}
 {% if refer_on %}{% set admin_links = admin_links + [('referrals.refer', 'people', 'Partner program')] %}{% endif %}

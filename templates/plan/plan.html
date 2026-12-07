@@ -27,17 +27,19 @@
   </form>
 </div>
 {% endif %}
-{% for group, ai in [('Standard', false), ('With AI', true)] if (ai_on or not ai) and pricing.offered(pricing_data, ai=ai) %}
-{% if ai_on %}<h6 class="fw-bold mt-2 mb-2">{{ group }} <span class="text-muted fw-normal small">· {{ ai_allowance['ai' if ai else 'standard'] }} AI uses a month{{ ' (drafts from a message or photos, checks before sending)' if ai }}</span></h6>{% endif %}
-<div class="row g-3 mb-4" id="planOptions{{ '' if not ai else 'AI' }}">
-  {% set keys = pricing.offered(pricing_data, ai=ai) %}
+{% for group, level in [('Standard', ''), ('With AI', '_ai'), ('Workshop', '_ws')] if (ai_on or level != '_ai') and (workshop_on or level != '_ws') and pricing.offered(pricing_data, level=level) %}
+{% set ai = level != '' %}
+{% if level == '_ws' %}<h6 class="fw-bold mt-2 mb-2">Workshop <span class="text-muted fw-normal small">· everything with AI, plus the cabinet designer and cut list: every part to cut, sheets per board, edge band, hardware and the supplier order</span></h6>
+{% elif ai_on %}<h6 class="fw-bold mt-2 mb-2">{{ group }} <span class="text-muted fw-normal small">· {{ ai_allowance['ai' if ai else 'standard'] }} AI uses a month{{ ' (drafts from a message or photos, checks before sending)' if ai }}</span></h6>{% endif %}
+<div class="row g-3 mb-4" id="planOptions{{ {'': '', '_ai': 'AI', '_ws': 'WS'}[level] }}">
+  {% set keys = pricing.offered(pricing_data, level=level) %}
   {% for key in keys %}{% set length = pricing.length(key) %}{% set head = pricing.HEADS[length] %}
   {% set monthly = length == '1m' %}{% set featured = length == '1y' %}{% set badge = pricing.badge(key, pricing_data) %}
   <div class="col-12 col-md-{{ 6 if keys|length <= 2 else 4 if keys|length == 3 else 3 }}">
     <div class="card shadow-sm border-0 h-100 {{ 'border border-2 border-primary' if featured }}">
       <div class="card-body d-flex flex-column">
         <div class="d-flex align-items-center justify-content-between">
-          <span class="fw-bold fs-5">{{ head }}{{ ' with AI' if ai }}</span>
+          <span class="fw-bold fs-5">{{ head }}{{ pricing.tier_name(key) }}</span>
           {% if badge %}<span class="badge {{ 'bg-primary' if featured else 'text-bg-light border' }}">{{ badge }}</span>{% endif %}
           {% if status.plan == key and not status.is_trial %}<span class="badge text-bg-success">Your plan</span>{% endif %}
         </div>
@@ -47,6 +49,7 @@
           · your whole team · all features · no GST</div>
         <ul class="small mb-3 ps-3">
           <li>Unlimited quotations, staff logins and customers</li>
+          {% if level == '_ws' %}<li>Cabinet designer and cut list: parts, sheets per board, edge band, hardware, supplier order</li>{% endif %}
           {% if ai_on %}<li>{{ ai_allowance['ai' if ai else 'standard'] }} AI uses a month{{ ', more whenever you need them' if not ai else '' }}</li>{% endif %}
           <li>{{ when }}</li>
           {% if monthly %}<li>Autopay (optional): approve it once and it renews every month until you cancel</li>{% endif %}

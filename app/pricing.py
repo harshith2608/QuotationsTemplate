@@ -1,7 +1,8 @@
 """Plans and prices, set in the console (Pricing): no code change to change a price or offer a plan.
 
-Each plan is a length (monthly, paid a month at a time or by autopay; 3, 6 or 12 months paid once) without or with AI, switched on or off with
-its price. The console keeps them in public.console_state (the shared app and the console read it, within a minute)
+Each plan is a length (monthly, paid a month at a time or by autopay; 3, 6 or 12 months paid once) at one of three levels:
+standard, with AI (a bigger AI allowance) or Workshop (AI + the cabinet designer and cut list, app/workshop.py), switched
+on or off with its price. The Workshop plans start switched off. The console keeps them in public.console_state (the shared app and the console read it, within a minute)
 and writes a copy to the website's own database (app_settings, kept on the nightly reset), as with the kinds of
 business. Nothing saved yet: the prices below, or the old PLAN_PRICE_* variables when set.
 
@@ -16,10 +17,12 @@ from .numbers import inr
 KEY = 'pricing'
 LENGTHS = {'1m': 1, '3m': 3, '6m': 6, '1y': 12}          # months
 HEADS = {'1m': 'Monthly', '3m': '3 months', '6m': '6 months', '1y': '12 months'}
-ALL = ('1m', '3m', '6m', '1y', '1m_ai', '3m_ai', '6m_ai', '1y_ai')
+TIERS = {'': 'Standard', '_ai': 'With AI', '_ws': 'Workshop'}   # plan key suffix → level, in order
+ALL = ('1m', '3m', '6m', '1y', '1m_ai', '3m_ai', '6m_ai', '1y_ai', '1m_ws', '3m_ws', '6m_ws', '1y_ws')
 ADDON = 'ai40'
 DEFAULTS = {'1m': (599, True), '3m': (1699, False), '6m': (4999, False), '1y': (5999, True),
-            '1m_ai': (749, True), '3m_ai': (2099, False), '6m_ai': (5999, False), '1y_ai': (7499, True)}
+            '1m_ai': (749, True), '3m_ai': (2099, False), '6m_ai': (5999, False), '1y_ai': (7499, True),
+            '1m_ws': (999, False), '3m_ws': (2899, False), '6m_ws': (5499, False), '1y_ws': (9999, False)}
 DEFAULT_ADDON = 99
 _ENV = {'1m': 'PLAN_PRICE_1M', '1y': 'PLAN_PRICE_1Y', '1m_ai': 'PLAN_PRICE_1M_AI', '1y_ai': 'PLAN_PRICE_1Y_AI',
         '6m': 'PLAN_PRICE_6M', '6m_ai': 'PLAN_PRICE_6M_AI'}
@@ -70,14 +73,27 @@ def prices(data=None):
     return {**{k: v['price'] for k, v in data['plans'].items()}, ADDON: data['addon']}
 
 
-def offered(data=None, ai=None):
-    """The plans a business can choose now, in order (monthly first). ai: only those with / without AI."""
+def tier(key):
+    """'' (standard), '_ai' or '_ws' (Workshop): a plan key's level."""
+    return next((t for t in ('_ai', '_ws') if key.endswith(t)), '')
+
+
+def tier_name(key):
+    """' with AI', ' Workshop' or '': after a length ("12 months with AI")."""
+    return {'_ai': ' with AI', '_ws': ' Workshop'}.get(tier(key), '')
+
+
+def offered(data=None, ai=None, level=None):
+    """The plans a business can choose now, in order (monthly first). ai: only those with / without AI (a plan
+    with AI, not Workshop; ai=False: standard only); level: only that suffix ('', '_ai', '_ws')."""
     data = data or load()
-    return [k for k in ALL if data['plans'][k]['on'] and (ai is None or k.endswith('_ai') == ai)]
+    if ai is not None:
+        level = '_ai' if ai else ''
+    return [k for k in ALL if data['plans'][k]['on'] and (level is None or tier(k) == level)]
 
 
 def length(key):
-    return key.removesuffix('_ai')
+    return key.removesuffix(tier(key))
 
 
 def months(key):
@@ -89,7 +105,7 @@ def is_monthly(key):
 
 
 def monthly_of(key):
-    return '1m_ai' if key.endswith('_ai') else '1m'
+    return '1m' + tier(key)
 
 
 def saving(key, data=None):
@@ -134,10 +150,12 @@ def summary(data=None):
             else:
                 bits.append(f'₹{inr(p[k], 0)} for {HEADS[length(k)].lower()}')
         return ' or '.join(bits)
-    std, ai = offered(data, ai=False), offered(data, ai=True)
+    std, ai, ws = offered(data, level=''), offered(data, level='_ai'), offered(data, level='_ws')
     text = part(std) or part(ai)
     if std and ai:
         text += ' (with AI: ' + ' / '.join(f'₹{inr(p[k], 0)}' for k in ai) + ')'
+    if ws:
+        text += ' (Workshop: ' + ' / '.join(f'₹{inr(p[k], 0)}' for k in ws) + ')'
     return text
 
 
@@ -153,7 +171,8 @@ def fields(data=None):
 
 
 FIELD_HELP = {'price_1m': 'monthly price', 'price_1y': '12-month price', 'price_1m_ai': 'monthly price with AI',
-              'price_1y_ai': '12-month price with AI', 'price_6m': '6-month price', 'price_3m': '3-month price',
+              'price_1y_ai': '12-month price with AI', 'price_1m_ws': 'monthly Workshop price',
+              'price_1y_ws': '12-month Workshop price', 'price_6m': '6-month price', 'price_3m': '3-month price',
               'addon_price': 'price of 40 more AI uses', 'free_1y': '"2 months free" on 12 months (or empty)',
               'prices': 'the plans on, in one line'}
 
@@ -167,13 +186,13 @@ def validate(form):
         on = bool(form.get(f'on_{key}'))
         if price is None or not 0 < price <= MAX_PRICE:
             if on:
-                errors.append(f'Type a price for {HEADS[length(key)]}{" with AI" if key.endswith("_ai") else ""}.')
+                errors.append(f'Type a price for {HEADS[length(key)]}{tier_name(key)}.')
             price = DEFAULTS[key][0]
         plans[key] = {'price': price, 'on': on}
     addon = _int((form.get('addon') or '').replace(',', '').replace('₹', '').strip(), None)
     if addon is None or not 0 < addon <= MAX_PRICE:
         errors.append('Type a price for the extra AI uses.')
         addon = DEFAULT_ADDON
-    if not any(v['on'] for k, v in plans.items() if not k.endswith('_ai')):
+    if not any(v['on'] for k, v in plans.items() if not tier(k)):
         errors.append('Keep at least one plan without AI on.')
     return {'plans': plans, 'addon': addon}, errors

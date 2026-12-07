@@ -107,9 +107,12 @@ def _refer_settings():
 
 
 def _shown_plans(data):
-    """The pricing cards: the plans shown (those with AI only with AI_PLANS=1) and their lengths, in order."""
+    """The pricing cards: the plans shown (those with AI only with AI_PLANS=1; not the Workshop plans, sold in the
+    app) and their lengths, in order."""
     from . import pricing
-    shown = [k for k in pricing.offered(data) if ai_plans() or not k.endswith('_ai')]
+    shown = [k for k in pricing.offered(data, level='') + pricing.offered(data, level='_ai')
+             if ai_plans() or not k.endswith('_ai')]
+    shown.sort(key=pricing.ALL.index)
     return {'plans_shown': shown, 'plan_lengths': list(dict.fromkeys(pricing.length(k) for k in shown))}
 
 
@@ -133,7 +136,8 @@ def ai_plans():
 
 
 def _plan_ok(plan, ctx):
-    return ctx['sells'] and plan in ctx['plan_names'] and (ctx['ai_plans'] or not plan.endswith('_ai'))
+    return (ctx['sells'] and plan in ctx['plan_names'] and not plan.endswith('_ws')
+            and (ctx['ai_plans'] or not plan.endswith('_ai')))
 
 
 # ── Tutorials (videos hosted on YouTube, so the site stays light) ────────────

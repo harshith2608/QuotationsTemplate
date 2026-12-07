@@ -2,6 +2,7 @@
 {% block title %}{{ title }}{% endblock %}
 
 {% block head %}
+{% if workshop_form %}<link rel="stylesheet" href="{{ asset_url('css/cabdesign.css') }}">{% endif %}
 <style>
   .room-card { border-left: 4px solid var(--ki-secondary); }
   .room-card .card-header { background: var(--ki-light); color: var(--ki-primary); font-weight: 600; }
@@ -655,6 +656,41 @@
     </div>
   </div>
 </div>
+{% if workshop_form %}
+<!-- Design the inside (Workshop): the cabinet designer for one line -->
+<div class="modal fade" id="designModal" tabindex="-1" aria-labelledby="dsg_title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-content">
+      <div class="modal-header ki-card-header py-2">
+        <h6 class="modal-title fw-bold mb-0" id="dsg_title">Design the inside</h6>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body pt-2">
+        <div class="small text-muted mb-2" id="dsg_size"></div>
+        <div class="row g-2">
+          <div class="col-6 col-md-3"><label class="form-label small mb-1" for="dsg_type">Kind</label>
+            <select class="form-select form-select-sm" id="dsg_type"></select></div>
+          <div class="col-6 col-md-3"><label class="form-label small mb-1" for="dsg_depth">Depth</label>
+            <input class="form-control form-control-sm" id="dsg_depth" placeholder="{{ units.length_label() }}"></div>
+          <div class="col-6 col-md-2"><label class="form-label small mb-1" for="dsg_back">Back panel</label>
+            <select class="form-select form-select-sm" id="dsg_back"><option value="1">Yes</option><option value="0">No (on the wall)</option></select></div>
+          <div class="col-6 col-md-2"><label class="form-label small mb-1" for="dsg_exposed">Visible sides</label>
+            <select class="form-select form-select-sm" id="dsg_exposed"><option value="0">None</option><option value="1">One</option><option value="2">Both</option></select></div>
+          <div class="col-12 col-md-2 d-flex align-items-end"><div class="form-check small mb-1">
+            <input class="form-check-input" type="checkbox" id="dsg_swap"><label class="form-check-label" for="dsg_swap">Width is the height</label></div></div>
+        </div>
+        <div id="dsg_cd"></div>
+        <div class="small mt-2" id="dsg_info" aria-live="polite"></div>
+      </div>
+      <div class="modal-footer pt-2">
+        <button type="button" class="btn btn-outline-danger btn-sm me-auto d-none" id="dsg_remove" onclick="removeDesign()">Remove design</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary ki-btn-primary" onclick="saveDesign()"><i class="bi bi-check-circle me-1"></i>Done</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 <!-- Tick several (priced by material): items and fittings added to a room at once -->
 <div class="modal fade" id="itemPickModal" tabindex="-1" aria-labelledby="itemPickLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
@@ -731,7 +767,8 @@
     boqFinishes: {{ (boq_form.finishes or none)|tojson }},
     itemImages:  {{ (item_images or false)|tojson }},
     itemCosts:   {{ (item_costs or none)|tojson }},               // your cost on each line (console; admins + allowed staff)
-    gstRate:     {{ (quote_gst_rate or 0)|tojson }},                 // GST % added on quotations (console: per business)          // photos on lines (console: per business)
+    gstRate:     {{ (quote_gst_rate or 0)|tojson }},
+    workshop:    {{ (workshop_form or none)|tojson }},          // the cabinet designer (Workshop): kinds, depths, rules                 // GST % added on quotations (console: per business)          // photos on lines (console: per business)
     imageUpload: {{ url_for('projects.upload_item_image')|tojson }},
     imageUrl:    {{ url_for('projects.item_image', image_id=0)|tojson }},
     imageLibrary: {{ url_for('projects.item_image_library')|tojson }},      // {options: [{name, extra}], base}: Laminate / Acrylic +25%…
@@ -748,5 +785,7 @@
   window.KI_PLYWOOD = {{ ({'enabled': plywood_form.enabled, 'default': plywood_form.default,
                            'materials': plywood_form.materials, 'options': plywood_form.options})|tojson }};
 </script>
+{% if workshop_form %}<script src="{{ asset_url('js/workshop_units.js') }}"></script>
+<script src="{{ asset_url('js/cabdesign.js') }}"></script>{% endif %}
 <script src="{{ asset_url('js/project_form.js') }}"></script>
 {% endblock %}

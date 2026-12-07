@@ -11,16 +11,17 @@
 
 <form method="post">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {% for group, ai in [('Plans', false), ('Plans with AI', true)] %}
-  <h2>{{ group }}{% if ai %} <span class="muted small">(100 AI uses a month; shown on the website once <span class="mono">AI_PLANS=1</span>)</span>{% endif %}</h2>
+  {% for group, level in [('Plans', ''), ('Plans with AI', '_ai'), ('Workshop plans', '_ws')] %}{% set ai = level == '_ai' %}
+  <h2>{{ group }}{% if ai %} <span class="muted small">(100 AI uses a month; shown on the website once <span class="mono">AI_PLANS=1</span>)</span>
+    {%- elif level %} <span class="muted small">(AI + the cabinet designer and cut list; offered in the apps' <em>Choose a plan</em> page once Features → Workshop is on, not on the website)</span>{% endif %}</h2>
   <div class="card">
     <table>
       <thead><tr><th>Offered</th><th>Plan</th><th>Price (₹)</th><th class="small">Works out to</th></tr></thead>
       <tbody>
-      {% for key in pricing.ALL if key.endswith('_ai') == ai %}{% set p = data.plans[key] %}
+      {% for key in pricing.ALL if pricing.tier(key) == level %}{% set p = data.plans[key] %}
         <tr>
           <td><input type="checkbox" name="on_{{ key }}" value="1" {{ 'checked' if p.on }} aria-label="Offer {{ key }}"></td>
-          <td><strong>{{ pricing.HEADS[pricing.length(key)] }}</strong>{{ ' with AI' if ai }}
+          <td><strong>{{ pricing.HEADS[pricing.length(key)] }}</strong>{{ pricing.tier_name(key) }}
             <div class="muted small">{{ 'Autopay every month until cancelled' if pricing.is_monthly(key) else 'Paid once, no auto-renewal' }}</div></td>
           <td><input type="text" inputmode="numeric" name="price_{{ key }}" value="{{ p.price }}" style="width:110px"></td>
           <td class="small muted">{% if not pricing.is_monthly(key) %}₹{{ pricing.per_month(key, data)|inr(0) }} a month

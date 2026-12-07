@@ -60,6 +60,8 @@ def quotation_snapshot(project, rooms=None):
     boq_ready = boq.ready()
     from . import item_images
     img_ready = item_images.ready()
+    from . import cutlist, workshop
+    ws_ready = workshop.ready()
     rates = _item_rates()
     rooms = rooms if rooms is not None else project.rooms_with_items()
     project_ply = plywood.project_plywood(project)
@@ -83,6 +85,8 @@ def quotation_snapshot(project, rooms=None):
                     row['description'] = i.description     # only when set: older snapshots stay comparable
                 if img_ready and i.image_id:
                     row['image_id'] = i.image_id           # a photo on the line: only when set
+                if ws_ready and cutlist.design_of(i):
+                    row['design'] = cutlist.design_of(i)   # the inside design (Workshop): only when set
                 items.append(row)
             else:
                 key = plywood.item_key(i, project_ply)
@@ -100,6 +104,8 @@ def quotation_snapshot(project, rooms=None):
                     row['image_id'] = i.image_id
                 if boq_ready and i.description:
                     row['description'] = i.description
+                if ws_ready and cutlist.design_of(i):
+                    row['design'] = cutlist.design_of(i)
                 items.append(row)
         room_row = {'name': room.name, 'items': items}
         desc = layout.room_description(room)
@@ -215,6 +221,7 @@ def restore_preview(project, snap):
                               'width': it.get('width', 0), 'count': it.get('count', 1),
                               **({'tbc': True} if it.get('tbc') else {}),
                               **({'finish': it['finish']} if it.get('finish') else {}),
+                              **({'design': it['design']} if it.get('design') else {}),
                               **({'image_id': it['image_id']} if it.get('image_id') else {})})
                 subtotal += it['quantity'] * it['unit_price']
                 continue
@@ -231,6 +238,7 @@ def restore_preview(project, snap):
                           'wood_type': it['wood_type'], 'work_type': it['work_type'], 'plywood': it.get('plywood'),
                           'count': it.get('count', 1), 'description': it.get('description', ''),
                           **({'area': it['area'], 'size_mode': 'area'} if typed else {}),
+                          **({'design': it['design']} if it.get('design') else {}),
                           **({'image_id': it['image_id']} if it.get('image_id') else {})})
             subtotal += (round(it['area'], 4) if typed else round(it['length'] * it['width'] * it.get('count', 1), 4)) * rate
         rooms.append({'name': room['name'], 'items': items, 'description': room.get('description')})
@@ -857,7 +865,12 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
     costs = costs if costs is not None else cost_rates()
     rooms = rooms if rooms is not None else project.rooms_with_items()
     own = sum(1 for r in rooms for i in r.item_list if i.own_cost is not None)   # costs typed on lines (item_costs)
-    if not costs and not own:
+    from . import cutlist
+    try:
+        designed = cutlist.line_costs(rooms)          # designed lines (Workshop plan): their cut list's cost
+    except Exception:
+        designed = {}
+    if not costs and not own and not designed:
         return None
     from . import plywood
     project_ply = plywood.project_plywood(project)
@@ -866,6 +879,8 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
         for i in room.item_list:
             if i.own_cost is not None:                      # your cost typed on this line wins
                 total_cost += (i.quantity or 0) * i.own_cost if i.is_fixed else i.area * i.own_cost
+            elif i.id in designed:                          # then the cut list: material + other costs + labour
+                total_cost += designed[i.id]
             elif i.is_fixed:
                 c = costs.get(('line', i.name.lower())) if i.is_boq else None
                 if c is not None and i.finish:              # Century Bond, Acrylic…: their extra cost
@@ -889,4 +904,5 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
     profit_ = round(selling - total_cost, 2)
     return {'selling': selling, 'quoted': project.final_total, 'gst_removed': gst_removed,
             'invoiced': invoice is not None, 'cost': round(total_cost, 2), 'profit': profit_,
-            'margin': round(profit_ / selling * 100, 1) if selling else 0.0, 'missing': missing, 'own': own}
+            'margin': round(profit_ / selling * 100, 1) if selling else 0.0, 'missing': missing, 'own': own,
+            'cut_list': len(designed)}

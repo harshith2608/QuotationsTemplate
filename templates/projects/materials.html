@@ -46,7 +46,10 @@
 <p class="small text-muted">Everything to buy for this job, worked out from the quotation with wastage added. Change any
   quantity, remove what you don't need or add your own items, then send each group to whoever supplies it.
   <strong>No prices</strong> are on these lists.{% if current_user.is_admin %} Board, laminate and edge banding come from your
-  <a href="{{ url_for('materials_list.rules') }}">material rules</a>: they start as estimates, so check them once with your carpenter.{% endif %}</p>
+  <a href="{{ url_for('materials_list.rules') }}">material rules</a>: they start as estimates, so check them once with your carpenter.{% endif %}
+  {% set cutns = namespace(on=false) %}{% for ln in lst.lines %}{% if (ln.source or '').startswith('Cut list:') %}{% set cutns.on = true %}{% endif %}{% endfor %}
+  {% if cutns.on %} Items you designed (wardrobes, units…) come from their
+  <a href="{{ url_for('workshop.cut_list', project_id=project.id) }}">cut list</a>: exact sheets and hardware.{% endif %}</p>
 
 {% if changed %}
 <div class="alert alert-warning py-2 small d-flex flex-wrap align-items-center gap-2">

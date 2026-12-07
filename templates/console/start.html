@@ -6,9 +6,9 @@
 <meta name="robots" content="noindex">
 <title>Set up your QuoteRoom app</title>
 {% include "console/_public_style.html" %}
-{% set monthly = plan in ('1m', '1m_ai') %}
-{% set plan_title = ({'1m': 'monthly plan', '3m': '3-month plan', '6m': '6-month plan', '1y': '12-month plan'}.get((plan or '').removesuffix('_ai'), 'plan'))
-                    ~ (' with AI' if plan and plan.endswith('_ai') else '') %}
+{% set monthly = plan in ('1m', '1m_ai', '1m_ws') %}
+{% set plan_title = ({'1m': 'monthly plan', '3m': '3-month plan', '6m': '6-month plan', '1y': '12-month plan'}.get((plan or '').removesuffix('_ai').removesuffix('_ws'), 'plan'))
+                    ~ (' with AI' if plan and plan.endswith('_ai') else ' (Workshop)' if plan and plan.endswith('_ws') else '') %}
 {% set per = ' for 1 month' if monthly else '' %}
 </head>
 <body>
