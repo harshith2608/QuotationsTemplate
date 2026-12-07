@@ -351,6 +351,21 @@ ARTICLES = [
          steps=['Open Admin → Settings → Company for name, address and phone.',
                 'Open Settings → Appearance for the logo and colours.',
                 'The company name, GSTIN and logo lock once saved: ask support to change them.']),
+    dict(id='other-companies', title='Add your other companies', link='admin.companies', admin=True, needs='other_companies',
+         summary='A second firm with its own name, logo, GSTIN, contact and payment details.',
+         tags='other company companies firm firms second another business brand gstin logo multiple sister concern',
+         steps=['Open Admin → Other companies.',
+                'Fill in the company\'s name, GSTIN, phone, email, address and tagline, and its UPI or bank details if it has its own (leave them empty to use your main company\'s). Add its logo.',
+                'Save. The name, GSTIN and logo lock once saved: message us on Support to correct them.',
+                'Then choose it on each quotation that is from it (see "Send a quotation from another company").']),
+    dict(id='quote-from-company', title='Send a quotation from another company', link='projects.list_projects', needs='other_companies',
+         summary='Pick which of your companies a quotation is from: its name, logo and details go on the PDF and link.',
+         tags='from company firm choose select change other companies second firm brand logo gstin which company',
+         steps=['Save the quotation first, then open it from Quotations.',
+                'Under the customer\'s name, change "From" to the company it is from. It saves straight away.',
+                'Its PDF, link, WhatsApp and email now use that company\'s name, logo, GSTIN, contact and payment details.',
+                'New quotations start from your main company: change "From" on each one that is from another company.',
+                'Once a quotation has an invoice, its company can\'t be changed: cancel the invoice first.']),
     dict(id='colours', title='Colours and look of the app', link='admin.settings', admin=True, tab='appearance',
          summary='Pick a theme or your own colours and fonts.',
          tags='colour color theme brand look font style appearance',
@@ -460,6 +475,11 @@ def flags():
     try:
         from . import workshop
         out['workshop'] = workshop.available()
+    except Exception:
+        pass
+    try:
+        from . import profiles
+        out['other_companies'] = profiles.enabled()
     except Exception:
         pass
     try:
