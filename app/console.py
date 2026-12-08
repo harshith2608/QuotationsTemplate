@@ -1289,10 +1289,15 @@ def features_page():
         self_serve = platform_switch.console_value(signup.SELF_SERVE_KEY, raw=True) == '1'
     except Exception:
         self_serve = False
+    try:
+        auto_delete = {'on': platform_switch.console_value(AUTO_DELETE_KEY, raw=True) == '1',
+                       'due': [t['slug'] for t in trials_to_delete()]}
+    except Exception:
+        auto_delete = {'on': False, 'due': []}
     telegram = {'token': bool(os.environ.get('TELEGRAM_BOT_TOKEN')), 'on': notify.enabled(),
                 'console': bool(os.environ.get('CONSOLE_URL'))}
     return render_template('console/features.html', ai=ai, mat_on=mat_on, ws_on=ws_on, helpers=helpers, kinds=kinds, telegram=telegram,
-                           self_serve=self_serve,
+                           self_serve=self_serve, auto_delete=auto_delete,
                            call_hours=call_hours, call_days=callbook.DAYS, call_next=call_next, call_blocks=call_blocks,
                            today_ist=(datetime.utcnow() + callbook.IST).date().isoformat(),
                            allowance={k: ai_tools.allowance(k) for k in ai_tools.ALLOWANCE},
@@ -3180,6 +3185,70 @@ def payments_refund(payment_id):
     return redirect(back)
 
 
+AUTO_DELETE_KEY = 'auto_delete_trials'      # console → Features → Delete ended trials (off until switched on)
+AUTO_DELETE_MAX = 25                         # at most this many a day
+
+
+def _paid_slugs():
+    """Slugs with a paid platform payment: never deleted automatically (a payment waiting to be moved, say)."""
+    try:
+        with db.engine.connect() as conn:
+            return {r[0] for r in conn.execute(text("SELECT DISTINCT slug FROM public.platform_payments WHERE status = 'paid'"))}
+    except Exception:
+        return None                              # can't tell: delete nothing
+
+
+def trials_to_delete(trials=None):
+    """Free trials (plan 'trial', never paid) whose deletion date (ended + 30 days) has passed, oldest first.
+    Paying customers and anything on another plan are never in it: those you delete yourself."""
+    paid = _paid_slugs()
+    if paid is None:
+        return []
+    today = plan_mod.today()
+    out = []
+    for t in (trials if trials is not None else ops.list_trials()):
+        st = t.get('status_obj')
+        if t.get('status') == 'active' and st and st.is_trial and st.has_limit and st.delete_on <= today \
+                and t['slug'] not in paid:
+            out.append(t)
+    out.sort(key=lambda t: t['status_obj'].delete_on)
+    return out
+
+
+def delete_ended_trials():
+    """The daily job (when switched on): deletes free trials past their deletion date. {'deleted': [...]}"""
+    from . import platform_switch
+    if platform_switch.console_value(AUTO_DELETE_KEY, raw=True) != '1':
+        return {}
+    done, failed = [], []
+    for t in trials_to_delete()[:AUTO_DELETE_MAX]:
+        try:
+            ops.delete_trial(t['slug'])
+        except Exception as exc:
+            failed.append(f"{t['slug']}: {exc}"[:120])
+            continue
+        done.append(t['slug'])
+        try:
+            audit('trial_auto_delete', t['slug'], f"ended {t['status_obj'].ends_on:%d %b %Y}")
+        except Exception:
+            pass                                 # deleted all the same (the daily run's own note lists it)
+    return {k: v for k, v in (('deleted', done), ('delete_failed', failed)) if v}
+
+
+@console_bp.route('/features/auto-delete', methods=['POST'])
+@login_required
+@owner_only
+def auto_delete_switch():
+    """Delete ended free trials 30 days after they end (the daily job), or leave them for you to delete."""
+    from . import platform_switch
+    on = request.form.get('on') == '1'
+    platform_switch.set_switch(AUTO_DELETE_KEY, on)
+    audit('auto_delete_trials', None, 'on' if on else 'off')
+    flash('Ended free trials are deleted automatically 30 days after they end (once a day).' if on else
+          'Ended trials are kept until you delete them.', 'ok')
+    return redirect(url_for('console.features_page') + '#auto-delete')
+
+
 @console_bp.route('/cron/tick')
 def cron_tick():
     """Daily safety net (Vercel Cron, Authorization: Bearer CRON_SECRET): move paid trials not moved yet and carry
@@ -3216,6 +3285,10 @@ def cron_tick():
     for row in c.all_customers():
         if row['status'] == 'provisioning' and row.get('hosting') == 'shared':
             out[row['slug']] = (c.resume(row['slug']) or {}).get('status')
+    try:
+        out.update(delete_ended_trials())             # when switched on: free trials 30 days after they end
+    except Exception as exc:
+        out['delete_failed'] = f'failed: {exc}'[:200]
     try:
         rows = collect_usage()                        # the Usage page's daily snapshot
         save_usage(rows)
