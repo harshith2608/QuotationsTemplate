@@ -36,6 +36,17 @@ owner = app.test_client()
 r = owner.post('/login', data={'password': 'console-pass-123', 'code': totp_code(SECRET, int(time.time() // 30))})
 ok('owner signs in as before (no username)', r.status_code == 302 and r.headers['Location'].endswith('/'))
 ok('owner: Requests and Team in the menu', '/requests' in owner.get('/').text and '/team' in owner.get('/').text)
+sc = owner.get('/calls').text
+ok('Sales calls: a new request (no trial yet) at the top, above the trials, with the quick answers open',
+   'New trial requests' in sc and 'Kumar Woodcraft' in sc and sc.index('Kumar Woodcraft') < sc.index('<h2 style="margin-top:22px">Trials')
+   and '<details class="card call-answers" open' in sc and 'tel:+919876543210' in sc)
+r = owner.post(f'/requests/{lead_id}/follow-up', data={'status': 'no_answer', 'note': 'rang twice',
+                                                         'next_on': (datetime.utcnow() + timedelta(hours=5, minutes=30)).date().isoformat(),
+                                                         'next': f'/calls#lead-{lead_id}'})
+ok('…saving how the call went there comes back to Sales calls', r.status_code == 302 and r.headers['Location'].endswith(f'/calls#lead-{lead_id}'))
+ok('…an outside address is never followed', owner.post(f'/requests/{lead_id}/follow-up', data={'status': 'no_answer', 'next': '//evil.example',
+   'next_on': (datetime.utcnow() + timedelta(hours=5, minutes=30)).date().isoformat()})
+   .headers['Location'].split('#')[0].endswith('/requests?view=due'))
 
 from app import console_team
 with app.app_context():

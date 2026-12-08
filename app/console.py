@@ -1762,8 +1762,12 @@ def calls_page():
     for _, items in schedule:
         for i in items:
             i['r'].setdefault('qr', _call_qr(i['r']['phone']))
+    from . import console_team, texts
+    requests_due, today = _due_requests() if can('console.request_followup') else (None, None)
     return render_template('console/calls.html', rows=rows, counts=counts, view=view, q=q, views=CALL_VIEWS,
-                           schedule=schedule, modes=followups.MODES,
+                           schedule=schedule, modes=followups.MODES, requests_due=requests_due,
+                           statuses=console_team.STATUSES, today=today, lead_wa=texts.get('lead_whatsapp')[1],
+                           trial_cap=console_team.trial_days_cap(g.console_member) if is_member() else 90,
                            outcomes=followups.OUTCOMES, stages=followups.STAGES, answers=_call_answers(),
                            **_call_dates())
 
@@ -2258,15 +2262,10 @@ REQUEST_VIEWS = {'due': 'Follow up today', 'new': 'New', 'open': 'In progress', 
                  'closed': 'Not interested', 'all': 'All'}
 
 
-@console_bp.route('/requests')
-@login_required
-def requests_page():
-    """Everyone who filled in the website's form: call or WhatsApp them, note how it went and when to call next, and
-    set up their trial after the demo. What a team member sees (and all they see)."""
-    from . import console_team, texts
-    leads = load_leads(500)
-    if leads is None:
-        return render_template('console/requests.html', leads=None, view='new', views=REQUEST_VIEWS, counts={})
+def _with_followups(leads):
+    """Adds each request's notes, status, next call, list (view: new / open / trial / closed) and whether it's due
+    today. Returns today's date (India)."""
+    from . import console_team
     notes = console_team.followups([l['id'] for l in leads])
     today = (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
     for l in leads:
@@ -2283,6 +2282,36 @@ def requests_page():
         else:
             l['view'] = 'open'
         l['due'] = l['view'] in ('new', 'open') and (l['view'] == 'new' or (l['next_on'] is not None and l['next_on'] <= today))
+    return today
+
+
+def _due_requests():
+    """Sales calls, at the top: website requests with no trial yet that are new or due a call today, the
+    longest-waiting first (with a QR code to dial). None when the website's requests aren't connected."""
+    try:
+        leads = load_leads(500)
+    except Exception:
+        return None, None
+    if leads is None:
+        return None, None
+    today = _with_followups(leads)
+    due = [l for l in leads if l['due']]
+    due.sort(key=lambda l: (l['next_on'] or date.min, l['created_at'] or datetime.min))
+    for l in due[:100]:
+        l['qr'] = _call_qr(l.get('phone'))
+    return due, today
+
+
+@console_bp.route('/requests')
+@login_required
+def requests_page():
+    """Everyone who filled in the website's form: call or WhatsApp them, note how it went and when to call next, and
+    set up their trial after the demo. What a team member sees (and all they see)."""
+    from . import console_team, texts
+    leads = load_leads(500)
+    if leads is None:
+        return render_template('console/requests.html', leads=None, view='new', views=REQUEST_VIEWS, counts={})
+    today = _with_followups(leads)
     counts = {v: sum(1 for l in leads if (l['due'] if v == 'due' else v == 'all' or l['view'] == v)) for v in REQUEST_VIEWS}
     view = request.args.get('view') if request.args.get('view') in REQUEST_VIEWS else 'due'
     shown = [l for l in leads if (l['due'] if view == 'due' else view == 'all' or l['view'] == view)]
@@ -2308,6 +2337,9 @@ def request_followup(lead_id):
         _link_lead(lead_id, 'dismissed')
     audit('lead_followup', f'lead #{lead_id}', console_team.STATUSES[status] + (f', next {next_on}' if next_on else ''))
     flash('Saved.', 'ok')
+    nxt = request.form.get('next') or ''
+    if nxt.startswith('/calls') and can('console.calls_page'):          # from the top of Sales calls: back there
+        return redirect(nxt)
     return redirect(url_for('console.requests_page', view=request.form.get('view') or 'due') + f'#lead-{lead_id}')
 
 
