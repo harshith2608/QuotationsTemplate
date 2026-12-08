@@ -1289,10 +1289,15 @@ def features_page():
         self_serve = platform_switch.console_value(signup.SELF_SERVE_KEY, raw=True) == '1'
     except Exception:
         self_serve = False
+    try:
+        auto_delete = {'on': platform_switch.console_value(AUTO_DELETE_KEY, raw=True) == '1',
+                       'due': [t['slug'] for t in trials_to_delete()]}
+    except Exception:
+        auto_delete = {'on': False, 'due': []}
     telegram = {'token': bool(os.environ.get('TELEGRAM_BOT_TOKEN')), 'on': notify.enabled(),
                 'console': bool(os.environ.get('CONSOLE_URL'))}
     return render_template('console/features.html', ai=ai, mat_on=mat_on, ws_on=ws_on, helpers=helpers, kinds=kinds, telegram=telegram,
-                           self_serve=self_serve,
+                           self_serve=self_serve, auto_delete=auto_delete,
                            call_hours=call_hours, call_days=callbook.DAYS, call_next=call_next, call_blocks=call_blocks,
                            today_ist=(datetime.utcnow() + callbook.IST).date().isoformat(),
                            allowance={k: ai_tools.allowance(k) for k in ai_tools.ALLOWANCE},
@@ -1762,8 +1767,12 @@ def calls_page():
     for _, items in schedule:
         for i in items:
             i['r'].setdefault('qr', _call_qr(i['r']['phone']))
+    from . import console_team, texts
+    requests_due, today = _due_requests() if can('console.request_followup') else (None, None)
     return render_template('console/calls.html', rows=rows, counts=counts, view=view, q=q, views=CALL_VIEWS,
-                           schedule=schedule, modes=followups.MODES,
+                           schedule=schedule, modes=followups.MODES, requests_due=requests_due,
+                           statuses=console_team.STATUSES, today=today, lead_wa=texts.get('lead_whatsapp')[1],
+                           trial_cap=console_team.trial_days_cap(g.console_member) if is_member() else 90,
                            outcomes=followups.OUTCOMES, stages=followups.STAGES, answers=_call_answers(),
                            **_call_dates())
 
@@ -2258,15 +2267,10 @@ REQUEST_VIEWS = {'due': 'Follow up today', 'new': 'New', 'open': 'In progress', 
                  'closed': 'Not interested', 'all': 'All'}
 
 
-@console_bp.route('/requests')
-@login_required
-def requests_page():
-    """Everyone who filled in the website's form: call or WhatsApp them, note how it went and when to call next, and
-    set up their trial after the demo. What a team member sees (and all they see)."""
-    from . import console_team, texts
-    leads = load_leads(500)
-    if leads is None:
-        return render_template('console/requests.html', leads=None, view='new', views=REQUEST_VIEWS, counts={})
+def _with_followups(leads):
+    """Adds each request's notes, status, next call, list (view: new / open / trial / closed) and whether it's due
+    today. Returns today's date (India)."""
+    from . import console_team
     notes = console_team.followups([l['id'] for l in leads])
     today = (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
     for l in leads:
@@ -2283,6 +2287,36 @@ def requests_page():
         else:
             l['view'] = 'open'
         l['due'] = l['view'] in ('new', 'open') and (l['view'] == 'new' or (l['next_on'] is not None and l['next_on'] <= today))
+    return today
+
+
+def _due_requests():
+    """Sales calls, at the top: website requests with no trial yet that are new or due a call today, the
+    longest-waiting first (with a QR code to dial). None when the website's requests aren't connected."""
+    try:
+        leads = load_leads(500)
+    except Exception:
+        return None, None
+    if leads is None:
+        return None, None
+    today = _with_followups(leads)
+    due = [l for l in leads if l['due']]
+    due.sort(key=lambda l: (l['next_on'] or date.min, l['created_at'] or datetime.min))
+    for l in due[:100]:
+        l['qr'] = _call_qr(l.get('phone'))
+    return due, today
+
+
+@console_bp.route('/requests')
+@login_required
+def requests_page():
+    """Everyone who filled in the website's form: call or WhatsApp them, note how it went and when to call next, and
+    set up their trial after the demo. What a team member sees (and all they see)."""
+    from . import console_team, texts
+    leads = load_leads(500)
+    if leads is None:
+        return render_template('console/requests.html', leads=None, view='new', views=REQUEST_VIEWS, counts={})
+    today = _with_followups(leads)
     counts = {v: sum(1 for l in leads if (l['due'] if v == 'due' else v == 'all' or l['view'] == v)) for v in REQUEST_VIEWS}
     view = request.args.get('view') if request.args.get('view') in REQUEST_VIEWS else 'due'
     shown = [l for l in leads if (l['due'] if view == 'due' else view == 'all' or l['view'] == view)]
@@ -2308,6 +2342,9 @@ def request_followup(lead_id):
         _link_lead(lead_id, 'dismissed')
     audit('lead_followup', f'lead #{lead_id}', console_team.STATUSES[status] + (f', next {next_on}' if next_on else ''))
     flash('Saved.', 'ok')
+    nxt = request.form.get('next') or ''
+    if nxt.startswith('/calls') and can('console.calls_page'):          # from the top of Sales calls: back there
+        return redirect(nxt)
     return redirect(url_for('console.requests_page', view=request.form.get('view') or 'due') + f'#lead-{lead_id}')
 
 
@@ -3148,6 +3185,70 @@ def payments_refund(payment_id):
     return redirect(back)
 
 
+AUTO_DELETE_KEY = 'auto_delete_trials'      # console → Features → Delete ended trials (off until switched on)
+AUTO_DELETE_MAX = 25                         # at most this many a day
+
+
+def _paid_slugs():
+    """Slugs with a paid platform payment: never deleted automatically (a payment waiting to be moved, say)."""
+    try:
+        with db.engine.connect() as conn:
+            return {r[0] for r in conn.execute(text("SELECT DISTINCT slug FROM public.platform_payments WHERE status = 'paid'"))}
+    except Exception:
+        return None                              # can't tell: delete nothing
+
+
+def trials_to_delete(trials=None):
+    """Free trials (plan 'trial', never paid) whose deletion date (ended + 30 days) has passed, oldest first.
+    Paying customers and anything on another plan are never in it: those you delete yourself."""
+    paid = _paid_slugs()
+    if paid is None:
+        return []
+    today = plan_mod.today()
+    out = []
+    for t in (trials if trials is not None else ops.list_trials()):
+        st = t.get('status_obj')
+        if t.get('status') == 'active' and st and st.is_trial and st.has_limit and st.delete_on <= today \
+                and t['slug'] not in paid:
+            out.append(t)
+    out.sort(key=lambda t: t['status_obj'].delete_on)
+    return out
+
+
+def delete_ended_trials():
+    """The daily job (when switched on): deletes free trials past their deletion date. {'deleted': [...]}"""
+    from . import platform_switch
+    if platform_switch.console_value(AUTO_DELETE_KEY, raw=True) != '1':
+        return {}
+    done, failed = [], []
+    for t in trials_to_delete()[:AUTO_DELETE_MAX]:
+        try:
+            ops.delete_trial(t['slug'])
+        except Exception as exc:
+            failed.append(f"{t['slug']}: {exc}"[:120])
+            continue
+        done.append(t['slug'])
+        try:
+            audit('trial_auto_delete', t['slug'], f"ended {t['status_obj'].ends_on:%d %b %Y}")
+        except Exception:
+            pass                                 # deleted all the same (the daily run's own note lists it)
+    return {k: v for k, v in (('deleted', done), ('delete_failed', failed)) if v}
+
+
+@console_bp.route('/features/auto-delete', methods=['POST'])
+@login_required
+@owner_only
+def auto_delete_switch():
+    """Delete ended free trials 30 days after they end (the daily job), or leave them for you to delete."""
+    from . import platform_switch
+    on = request.form.get('on') == '1'
+    platform_switch.set_switch(AUTO_DELETE_KEY, on)
+    audit('auto_delete_trials', None, 'on' if on else 'off')
+    flash('Ended free trials are deleted automatically 30 days after they end (once a day).' if on else
+          'Ended trials are kept until you delete them.', 'ok')
+    return redirect(url_for('console.features_page') + '#auto-delete')
+
+
 @console_bp.route('/cron/tick')
 def cron_tick():
     """Daily safety net (Vercel Cron, Authorization: Bearer CRON_SECRET): move paid trials not moved yet and carry
@@ -3184,6 +3285,10 @@ def cron_tick():
     for row in c.all_customers():
         if row['status'] == 'provisioning' and row.get('hosting') == 'shared':
             out[row['slug']] = (c.resume(row['slug']) or {}).get('status')
+    try:
+        out.update(delete_ended_trials())             # when switched on: free trials 30 days after they end
+    except Exception as exc:
+        out['delete_failed'] = f'failed: {exc}'[:200]
     try:
         rows = collect_usage()                        # the Usage page's daily snapshot
         save_usage(rows)

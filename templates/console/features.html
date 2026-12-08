@@ -7,7 +7,7 @@
 <nav class="small" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 0">
   <a href="#ai-import">Bring your old quotation</a><a href="#ai-helpers">AI helpers on quotations</a>
   <a href="#material-list">Material list</a><a href="#workshop">Workshop</a><a href="#kinds">Kinds of business</a><a href="#calls">Call bookings</a>
-  <a href="#telegram">Telegram alerts</a></nav>
+  <a href="#telegram">Telegram alerts</a><a href="#auto-delete">Delete ended trials</a></nav>
 
 <h2 id="ai-import">Bring your old quotation (AI)</h2>
 <div class="card">
@@ -96,6 +96,24 @@
       <input type="hidden" name="on" value="{{ '0' if ws_on else '1' }}">
       <button class="btn btn-sm" type="submit">{{ 'Turn off' if ws_on else 'Turn on' }}</button></form>
   </div>
+</div>
+
+<h2 id="auto-delete">Delete ended trials</h2>
+<div class="card">
+  <p class="small" style="margin-top:0">
+    {% if auto_delete.on %}<strong>On:</strong> once a day, free trials are deleted 30 days after they end, with all their data
+    (the date they were told). {% else %}<strong>Off:</strong> ended trials stay, marked <em>due for deletion</em>, until you
+    delete them on their page. {% endif %}
+    Only free trials that never paid: paying customers, and trials with a payment, are never deleted automatically.</p>
+  <p class="small">{% if auto_delete.due %}Past their date now ({{ auto_delete.due|length }}): <span class="mono">{{ auto_delete.due|join(', ') }}</span>{% if not auto_delete.on %}. Switching on deletes them at the next daily run (up to 25 a day).{% endif %}
+    {% else %}None past their date right now.{% endif %}</p>
+  {% if not console_member %}
+  <form method="post" action="{{ url_for('console.auto_delete_switch') }}"
+        {% if not auto_delete.on and auto_delete.due %}data-confirm="Delete {{ auto_delete.due|length }} ended trial(s) and all their data at the next daily run, and every ended trial 30 days after it ends from now on? This can't be undone."{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="on" value="{{ '0' if auto_delete.on else '1' }}">
+    <button class="btn btn-sm {{ '' if auto_delete.on else 'btn-primary' }}" type="submit">{{ 'Switch off: I\'ll delete them myself' if auto_delete.on else 'Switch on: delete them automatically' }}</button>
+  </form>
+  {% endif %}
 </div>
 
 <h2 id="self-serve">Website sign-ups</h2>

@@ -36,6 +36,17 @@ owner = app.test_client()
 r = owner.post('/login', data={'password': 'console-pass-123', 'code': totp_code(SECRET, int(time.time() // 30))})
 ok('owner signs in as before (no username)', r.status_code == 302 and r.headers['Location'].endswith('/'))
 ok('owner: Requests and Team in the menu', '/requests' in owner.get('/').text and '/team' in owner.get('/').text)
+sc = owner.get('/calls').text
+ok('Sales calls: a new request (no trial yet) at the top, above the trials, with the quick answers open',
+   'New trial requests' in sc and 'Kumar Woodcraft' in sc and sc.index('Kumar Woodcraft') < sc.index('<h2 style="margin-top:22px">Trials')
+   and '<details class="card call-answers" open' in sc and 'tel:+919876543210' in sc)
+r = owner.post(f'/requests/{lead_id}/follow-up', data={'status': 'no_answer', 'note': 'rang twice',
+                                                         'next_on': (datetime.utcnow() + timedelta(hours=5, minutes=30)).date().isoformat(),
+                                                         'next': f'/calls#lead-{lead_id}'})
+ok('…saving how the call went there comes back to Sales calls', r.status_code == 302 and r.headers['Location'].endswith(f'/calls#lead-{lead_id}'))
+ok('…an outside address is never followed', owner.post(f'/requests/{lead_id}/follow-up', data={'status': 'no_answer', 'next': '//evil.example',
+   'next_on': (datetime.utcnow() + timedelta(hours=5, minutes=30)).date().isoformat()})
+   .headers['Location'].split('#')[0].endswith('/requests?view=due'))
 
 from app import console_team
 with app.app_context():
@@ -129,3 +140,34 @@ ok('new password: the old one stops working', pw2 and pw2.group(1) != pw.group(1
 owner.post(f'/team/{mid}/remove')
 ok('owner removes them; their notes stay', 'ravi' not in owner.get('/team').text.split('<h2>Add someone</h2>')[0].split('<h2>Members</h2>')[1]
    and 'Demo Saturday 11 am' in owner.get('/requests?view=all').text)
+
+# Delete ended trials (console → Features): free trials 30 days after they end, only when switched on, never one that paid
+from datetime import date as _date
+from app import ops, plan as plan_mod, tenancy
+from app.console import delete_ended_trials, trials_to_delete
+with app.app_context():
+    for slug in ('kumar-wood', 'asha-int'):                  # both ended 40 days ago
+        with tenancy.tenant_context(slug, ops.schema_of(slug)):
+            plan_mod.save_plan('trial', _date.today() - timedelta(days=50), _date.today() - timedelta(days=40))
+            db.session.commit()
+    from app import subscription
+    with db.engine.begin() as conn:
+        conn.execute(text(subscription.DDL))
+        conn.execute(text("INSERT INTO public.platform_payments (slug, plan, amount_paise, order_id, status) "
+                          "VALUES ('asha-int', '1m', 49900, 'order_test_1', 'paid')"))
+    due = [t['slug'] for t in trials_to_delete()]
+ok('past their date: the free trial, not the one that paid', due == ['kumar-wood'])
+f = owner.get('/features').text
+ok('Features: "Delete ended trials" off, lists who is past their date', 'id="auto-delete"' in f and 'kumar-wood' in f
+   and 'Switch on: delete them automatically' in f)
+with app.app_context():
+    ok('switched off: the daily job deletes nothing', delete_ended_trials() == {} and ops.schema_of('kumar-wood'))
+ok('a team member can\'t switch it on', mem.post('/features/auto-delete', data={'on': '1'}).status_code == 302
+   and 'Switch on: delete them automatically' in owner.get('/features').text)
+owner.post('/features/auto-delete', data={'on': '1'})
+with app.test_request_context('/cron/tick'):
+    done = delete_ended_trials()
+    left = {r['slug'] for r in tenancy.registry_rows()}
+ok('switched on: the daily job deletes the ended free trial, keeps the paid one', done == {'deleted': ['kumar-wood']}
+   and 'kumar-wood' not in left and 'asha-int' in left)
+ok('…and notes it in Activity', 'trial auto delete' in owner.get('/activity').text)
