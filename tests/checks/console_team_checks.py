@@ -47,6 +47,13 @@ ok('…saving how the call went there comes back to Sales calls', r.status_code 
 ok('…an outside address is never followed', owner.post(f'/requests/{lead_id}/follow-up', data={'status': 'no_answer', 'next': '//evil.example',
    'next_on': (datetime.utcnow() + timedelta(hours=5, minutes=30)).date().isoformat()})
    .headers['Location'].split('#')[0].endswith('/requests?view=due'))
+r = owner.post(f'/leads/{lead_id}/dismiss', data={'next': '/calls'})
+sc = owner.get('/calls').text
+ok('Remove: off Sales calls (back there), under Not interested, Interested again brings it back',
+   r.headers['Location'].endswith('/calls') and 'Kumar Woodcraft' not in sc.split('<h2 style="margin-top:22px">Trials')[0]
+   and 'Kumar Woodcraft' in owner.get('/requests?view=closed').text)
+owner.post(f'/leads/{lead_id}/restore', data={'next': '/requests'})
+ok('…restored: due again', 'Kumar Woodcraft' in owner.get('/calls').text and '>Remove</button>' in owner.get('/calls').text)
 
 from app import console_team
 with app.app_context():

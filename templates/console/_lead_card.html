@@ -44,6 +44,12 @@
     <div class="item-actions" style="margin-top:8px">
       <a class="btn btn-sm btn-wa" href="https://wa.me/{{ l.phone }}?text={{ lead_wa.replace('{name}', l.name or '')|urlencode }}" target="_blank" rel="noopener">WhatsApp</a>
       <a class="btn btn-sm" href="tel:+{{ l.phone }}">Call</a>
+      {% if l.view in ('new', 'open') %}
+      <form method="post" action="{{ url_for('console.dismiss_lead', lead_id=l.id) }}" style="margin-left:auto">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ (back or url_for('console.requests_page', view=view)).split('#')[0] }}">
+        <button class="btn btn-sm" type="submit" title="Off the list (duplicate, spam, not a business). It stays under Requests → Not interested, where Interested again brings it back.">Remove</button></form>
+      {% endif %}
       {% if l.link_status == 'dismissed' %}
       <form method="post" action="{{ url_for('console.restore_lead', lead_id=l.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ url_for('console.requests_page', view=view) }}">

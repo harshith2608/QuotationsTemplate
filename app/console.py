@@ -2249,7 +2249,9 @@ def delete_trial(slug):
 def dismiss_lead(lead_id):
     _link_lead(lead_id, 'dismissed')
     audit('lead_dismiss', f'lead #{lead_id}')
-    return redirect(request.form.get('next') if (request.form.get('next') or '').startswith('/requests') else _home())
+    flash('Removed from the list. It\'s under Requests → Not interested if you need it again.', 'ok')
+    nxt = request.form.get('next') or ''
+    return redirect(nxt if nxt.startswith(('/requests', '/calls')) and not nxt.startswith('//') else _home())
 
 
 @console_bp.route('/leads/<int:lead_id>/restore', methods=['POST'])
