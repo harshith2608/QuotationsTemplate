@@ -9,6 +9,9 @@ The designed cover page (first, when the quotation has a cover photo): the logo 
 (Settings → Quotation PDFs → Cover page), the package name (the template it was started from, e.g. "DIY Package";
 editable per quotation) and the quotation's cover photo. It takes the place of the presentation title page.
 
+The business's own front page (front_page): one designed image, uploaded once in Settings → Quotation PDFs, printed
+whole as page 1 of every quotation PDF, before all of these (the title page with the customer's details follows).
+
 For businesses with Item photos or "Choose what the PDF shows" on (console → Features; the latter is on for new trials
 and customers). Stored like line photos (item_images, never changed) but at
 print size (PAGE_SIDE). The list per quotation is one app_settings row: quote_pages_<project> = JSON [image ids].
@@ -20,6 +23,44 @@ PAGE_SIDE = 2200          # px on the long side: a sharp A4 page (~190 dpi)
 MAX_PAGES = 12
 SLOGAN_KEY, TAGLINE_KEY = 'cover_slogan', 'cover_tagline'    # Settings → Quotation PDFs → Cover page
 TEXT_MAX = 120
+
+
+FRONT_KEY = 'pdf_front_page'   # the business's own designed front page (Settings → Quotation PDFs → Your own front page)
+
+
+def front_page():
+    """The image id of the business's own front page: printed, whole, as page 1 of every quotation PDF. Or None."""
+    from . import item_images
+    from .models import AppSetting
+    try:
+        i = int(AppSetting.get(FRONT_KEY, '') or 0)
+    except ValueError:
+        return None
+    return i if i and item_images.ready() and item_images.valid_ids([i]) else None
+
+
+def set_front_page(image_id):
+    from .models import AppSetting
+    AppSetting.set(FRONT_KEY, str(int(image_id)) if image_id else '')
+
+
+def _draw_front(c, data):
+    """The front page: the whole design on the A4 page (an A4 design fills it; another shape is centred on white,
+    never cropped)."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.utils import ImageReader
+    pw, ph = A4
+    img = ImageReader(io.BytesIO(data))
+    w, h = img.getSize()
+    s = min(pw / w, ph / h)
+    if abs((w / h) - (pw / ph)) < 0.02:          # (an A4 design, a pixel or two out: fill the page edge to edge)
+        dw, dh = pw, ph
+    else:
+        dw, dh = w * s, h * s
+    c.setFillColor(colors.white); c.rect(0, 0, pw, ph, stroke=0, fill=1)
+    c.drawImage(img, (pw - dw) / 2, (ph - dh) / 2, width=dw, height=dh)
+    c.showPage()
 
 
 def _cover_key(project_id):
@@ -348,19 +389,22 @@ def _draw_gallery(c, photos):
 
 
 def with_pages(project, buffer):
-    """The quotation PDF with its designed cover and photo gallery in front (when the quotation prints them); else the
+    """The quotation PDF with the business's own front page, then its designed cover and photo gallery in front (when the quotation prints them); else the
     PDF as it is."""
     from . import item_images
     ids = for_project(project.id) if gallery_shown(project) else []
     cover = cover_photo(project.id) if cover_shown(project) else None
-    if not ids and not cover:
+    front = front_page()
+    if not ids and not cover and not front:
         return buffer
-    data = item_images.data_for(ids + ([cover] if cover else []))
+    data = item_images.data_for(ids + [i for i in (cover, front) if i])
     from pypdf import PdfReader, PdfWriter
     from reportlab.lib.pagesizes import A4
     from reportlab.pdfgen import canvas
     pages = io.BytesIO()
     c = canvas.Canvas(pages, pagesize=A4)
+    if front and data.get(front):
+        _draw_front(c, data[front])
     if cover and data.get(cover):
         _draw_cover(c, project, data[cover])
     photos = [data[i] for i in ids if data.get(i)]

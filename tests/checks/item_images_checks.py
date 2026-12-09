@@ -128,3 +128,25 @@ with app.app_context():
 ok('off again: no Photo button on a new quotation', 'itemImages:  false' in c.get('/projects/new?blank=1').text)
 ok('…a quotation that has photos keeps them (and shows them when edited)', 'itemImages:  true' in c.get(f'/projects/{bid}/edit').text
    and 'ki-line-photo' in c.get(f'/projects/{bid}').text)
+
+# The business's own front page (Settings → Quotation PDFs → Your own front page): page 1 of every quotation PDF
+def pdf_pages(url):
+    return PdfReader(io.BytesIO(c.get(url).data)).pages
+
+
+before = len(pdf_pages(f'/projects/{bid}/pdf'))
+ok('Settings → Quotation PDFs offers Your own front page', 'Your own front page' in c.get('/admin/settings?tab=documents').text)
+r = c.post('/admin/settings', data={'section': 'documents', 'back_to': 'front-page',
+                                    'front_page': (io.BytesIO(png(1240, 1754)), 'front.png')}, content_type='multipart/form-data')
+ok('…uploading it saves and goes back to the card', r.status_code == 302 and '#front-page' in r.headers['Location'])
+pages = pdf_pages(f'/projects/{bid}/pdf')
+ok('…every quotation PDF gets it as page 1 (the rest follow as before)', len(pages) == before + 1
+   and len(pages[0].images) == 1 and not (pages[0].extract_text() or '').strip())
+box = pages[0].mediabox
+ok('…an A4 design fills the page', abs(float(box.width) - 595.27) < 1)
+ok('…and shows on the settings card', 'Printed on every quotation PDF' in c.get('/admin/settings?tab=documents').text)
+c.post('/admin/settings', data={'section': 'documents', 'front_page': (io.BytesIO(b'not an image'), 'x.png')},
+       content_type='multipart/form-data')
+ok('a file that is not a picture is refused (the old one stays)', len(pdf_pages(f'/projects/{bid}/pdf')) == before + 1)
+c.post('/admin/settings', data={'section': 'documents', 'front_page_remove': '1'})
+ok('Remove it: the PDF is as before', len(pdf_pages(f'/projects/{bid}/pdf')) == before)

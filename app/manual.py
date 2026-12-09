@@ -164,6 +164,13 @@ ARTICLES = [
                 'Turn on Your logo as a watermark to put your logo, faint, in the middle of every page of your quotation PDFs (not the title, About us and Next steps pages). '
                 'An employee\'s quotation gets it once you approve it.',
                 'Save and open a quotation PDF to see it.']),
+    dict(id='front-page', title='Your own designed front page on every quotation', link='admin.settings', admin=True, tab='documents',
+         summary='Upload your own designed page once: it prints as page 1 of every quotation PDF, your customer\'s details and the rest from page 2.',
+         tags='front page first page cover own design canva image brochure fixed every quotation pdf upload',
+         steps=['Design your front page (e.g. in Canva) as an A4 portrait page and save it as a JPG or PNG.',
+                'Open Admin → Settings → Quotation PDFs → Your own front page, choose the file and Save.',
+                'Every quotation PDF now starts with it; your other pages follow as before, from page 2 (the page with your customer\'s details, About us, the quotation…).',
+                'To change it, upload another; to stop, tick Remove it and Save.']),
     dict(id='tick-several', title='Add several items to a room at once', link='projects.create_project', needs='tick_several',
          summary='Tick several lists your items, fittings and lump sums A–Z: tick what goes in the room and add them together.',
          tags='tick several many multiple items add at once bulk select fittings lump sum list alphabetical',

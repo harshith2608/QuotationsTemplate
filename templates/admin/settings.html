@@ -397,7 +397,7 @@
 
 {# ───────────────────────────── DOCUMENTS ───────────────────────────── #}
 {% if tab == 'documents' %}
-<form method="POST" action="{{ url_for('admin.settings') }}" novalidate data-unsaved>
+<form method="POST" action="{{ url_for('admin.settings') }}" enctype="multipart/form-data" novalidate data-unsaved>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="section" value="documents">
   <div class="card shadow-sm border-0 mb-3" id="pdfLayout">
@@ -573,6 +573,30 @@
         30 days: valid until 31 March), on the cover page and next to the date. Leave it empty and it isn't shown.</div>
     </div>
   </div>
+  {% if front_page_ready %}
+  <div class="card shadow-sm border-0 mb-3" id="front-page">
+    <div class="card-header ki-card-header"><i class="bi bi-file-earmark-image me-2"></i>Your own front page</div>
+    <div class="card-body">
+      <p class="small text-muted mb-3">Your own designed page (e.g. made in Canva), printed whole as <strong>page 1 of every
+        quotation PDF</strong>. Your other pages follow it as they are, from page 2 (the page with your customer's details,
+        About us, the quotation…). Save your design as a JPG or PNG, A4 portrait (8 MB at most): an A4 design fills the page.</p>
+      {% if front_page %}
+      <div class="d-flex flex-wrap align-items-start gap-3 mb-2">
+        <img src="{{ url_for('projects.item_image', image_id=front_page) }}" alt="Your front page" class="border rounded" style="width:120px">
+        <div class="small">
+          <div class="fw-semibold mb-1">Printed on every quotation PDF.</div>
+          <label class="form-check small mb-0"><input class="form-check-input" type="checkbox" name="front_page_remove" value="1"> Remove it (no front page)</label>
+        </div>
+      </div>
+      {% endif %}
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <label class="small fw-semibold" for="front_page">{{ 'Change it' if front_page else 'Upload your front page' }}</label>
+        <input type="file" class="form-control form-control-sm" id="front_page" name="front_page" accept="image/jpeg,image/png,image/webp" style="max-width:20rem">
+        <button type="submit" name="back_to" value="front-page" class="btn btn-sm btn-primary ki-btn-primary ms-auto"><i class="bi bi-check-circle me-1"></i>Save</button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
   {% if cover_texts %}
   <div class="card shadow-sm border-0 mb-3" id="cover-page">
     <div class="card-header ki-card-header"><i class="bi bi-journal-richtext me-2"></i>Cover page</div>
