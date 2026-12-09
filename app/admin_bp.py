@@ -1288,6 +1288,16 @@ def settings():
                     quote_numbers.set_on_pdf(request.form.get('quote_number_on_pdf') == '1')
                 if err:
                     errors.append(err)
+            if request.form.get('front_page_remove') == '1' or request.files.get('front_page'):
+                from . import item_images, photo_pages     # the business's own front page, page 1 of every PDF
+                if request.form.get('front_page_remove') == '1':
+                    photo_pages.set_front_page(None)
+                else:
+                    try:
+                        raw = request.files['front_page'].read()
+                        photo_pages.set_front_page(item_images.save_upload(raw, max_side=photo_pages.PAGE_SIDE).id)
+                    except item_images.ImageError as exc:
+                        errors.append(str(exc))
             if 'cover_slogan' in request.form:      # the designed cover page (app/photo_pages.py)
                 from . import photo_pages
                 photo_pages.save_texts(request.form.get('cover_slogan'), request.form.get('cover_tagline'))
@@ -1376,6 +1386,9 @@ def settings():
                            valid_days=layout.valid_days() if tab == 'documents' else None,
                            numbering=_numbering() if tab == 'documents' else None,
                            page_breaks=layout.page_breaks() if tab == 'documents' else None,
+                           front_page=__import__('app.photo_pages', fromlist=['front_page']).front_page()
+                           if tab == 'documents' else None,
+                           front_page_ready=tab == 'documents' and __import__('app.item_images', fromlist=['ready']).ready(),
                            cover_texts=__import__('app.photo_pages', fromlist=['texts']).texts()
                            if tab == 'documents' and __import__('app.photo_pages', fromlist=['enabled']).enabled() else None,
                            show_board=layout.show_board() if tab == 'documents' else True,
