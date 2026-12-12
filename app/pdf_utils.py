@@ -358,6 +358,8 @@ def _totals_elements(snap, page_width, palette):
         label = f"Discount ({disc['value']:g}%)" if disc.get('type') == 'percentage' else 'Discount'
         tot.append([label, f'- Rs. {_money(disc["amount"])}'])
         cmds += [('TEXTCOLOR', (0, 1), (-1, 1), colors.HexColor('#b91c1c')), ('FONTNAME', (0, 1), (-1, 1), _F.b)]
+    for ch in snap.get('charges') or []:      # extra charges: the whole quotation, after the discount
+        tot.append([ch['name'], f"Rs. {_money(ch['amount'])}"])
     if snap.get('gst'):                        # GST on quotations: Total, GST, then the grand total with GST
         tot.append(['Total', f'Rs. {_money(snap["total"])}'])
         tot.append([f"GST @ {snap['gst_rate']:g}%", f'Rs. {_money(snap["gst"])}'])
@@ -791,6 +793,10 @@ def generate_pdf(project, payment_settings=None, total_paid=0.0):
             ('ALIGN', (2, 0), (-1, 0), 'RIGHT'),
             ('PADDING', (0, 0), (-1, 0), 7),
         ]
+    for ch in project.extra_charges:           # extra charges: the whole quotation, after the discount
+        total_rows.append(['', '', ch['name'], f"Rs. {_money(ch['amount'])}"])
+        total_style_cmds += [('ALIGN', (2, len(total_rows) - 1), (-1, len(total_rows) - 1), 'RIGHT'),
+                             ('FONTSIZE', (0, len(total_rows) - 1), (-1, len(total_rows) - 1), 10)]
 
     if project.gst_amount:                     # GST on quotations
         from . import quote_gst
@@ -1129,6 +1135,10 @@ def generate_customer_pdf(project, payment_settings=None, total_paid=0.0, revisi
                 ('ALIGN', (1, 0), (-1, 0), 'RIGHT'),
                 ('PADDING', (0, 0), (-1, 0), 8),
             ]
+        for ch in project.extra_charges:       # extra charges: the whole quotation, after the discount
+            total_rows.append([ch['name'], f"Rs. {_money(ch['amount'])}"])
+            total_style_cmds += [('ALIGN', (1, len(total_rows) - 1), (-1, len(total_rows) - 1), 'RIGHT'),
+                                 ('FONTSIZE', (0, len(total_rows) - 1), (-1, len(total_rows) - 1), 10)]
 
         if project.gst_amount:                 # GST on quotations
             from . import quote_gst

@@ -37,8 +37,9 @@ with app.app_context():
 # Settings are read once per request (branding.prefetch_common), materials/plywood "in use" in one query each, and
 # Reports loads every quotation's rooms and items (with their plywood) in a fixed number of queries.
 # (/projects: one more for the page's latest revisions, for its quotation numbers: 2026111801/Rev2)
-for url, budget in [(f'/projects/{priya.id}', 22), ('/projects', 13), ('/admin/dashboard', 10),
-                    (f'/projects/{priya.id}/edit', 15), ('/projects/new', 13), ('/admin/reports', 14),
+# (+1 on the quotation, its form, /projects and Reports: the extra charges, app/extra_charges.py, in one query)
+for url, budget in [(f'/projects/{priya.id}', 23), ('/projects', 14), ('/admin/dashboard', 11),
+                    (f'/projects/{priya.id}/edit', 16), ('/projects/new', 13), ('/admin/reports', 15),
                     ('/admin/rates', 13), ('/admin/settings', 8), ('/admin/costs', 11)]:
     c.get(url)                         # warm: one-time checks (does a new column exist yet?) aren't per-page cost
     stmts.clear(); r = c.get(url)

@@ -383,6 +383,7 @@ def restore_revision(project_id, number):
     if plywood.table_ready():
         project.plywood = snap.get('plywood_choice')
     project.grand_total = _save_project_data(project, preview['rooms'])
+    __import__('app.extra_charges', fromlist=['save']).save(project.id, preview['charges'])
     db.session.add(ProjectEditLog(project_id=project.id, edited_by=current_user.id))
     db.session.commit()
     new = billing.record_revision(project, current_user, restored_from=rev.number)

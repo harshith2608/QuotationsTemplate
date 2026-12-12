@@ -82,6 +82,7 @@ def build(today=None):
         if inv.project_id not in active or inv.created_at > active[inv.project_id].created_at:
             active[inv.project_id] = inv
     pending_value, pending_count = 0.0, 0
+    __import__('app.extra_charges', fromlist=['prefetch']).prefetch([p.id for p in projects])
 
     def bucket(day):
         fy = billing.financial_year(day)

@@ -152,6 +152,7 @@ def _form_catalog(project, rooms=None):
     if on:
         from . import finishes
         cat['boq_form']['finishes'] = finishes.for_form()     # Laminate / Acrylic +25%… (None: no finishes)
+    cat['charge_suggestions'] = __import__('app.extra_charges', fromlist=['SUGGESTIONS']).SUGGESTIONS
     return cat
 
 
@@ -433,6 +434,7 @@ def list_projects():
     if any(p.status != 'draft' and p.id not in numbers for p in projects.items):
         numbers = quote_numbers.assign()
     revs = quote_numbers.revisions([p.id for p in projects.items if p.status != 'draft'])
+    __import__('app.extra_charges', fromlist=['prefetch']).prefetch([p.id for p in projects.items])
     quote_nos = {p.id: quote_numbers.label(numbers.get(p.id), revs.get(p.id)) for p in projects.items
                  if p.status != 'draft' and numbers.get(p.id)}
     from . import approvals as _ap
@@ -545,6 +547,8 @@ def create_project():
         grand_total = _save_project_data(project, rooms_data)
         project.grand_total = grand_total
         project.status = 'complete'
+        if 'extra_charges' in request.form:                  # Delivery charges…: the whole quotation, never discounted
+            __import__('app.extra_charges', fromlist=['save']).save(project.id, request.form.get('extra_charges'))
         _ensure_creator_access(project, current_user)
         from . import photo_pages                            # a template's / duplicated quotation's photo pages
         if request.form.get('photo_pages') and photo_pages.enabled():
@@ -771,7 +775,8 @@ def save_template(template_id):
     try:
         rooms = json.loads(request.form.get('rooms_data') or '[]')
         QT.update(template_id, rooms, request.form.get('discount_type'), request.form.get('discount_value', type=float),
-                  plywood.clean_choice(request.form.get('plywood')) if 'plywood' in request.form else None)
+                  plywood.clean_choice(request.form.get('plywood')) if 'plywood' in request.form else None,
+                  request.form.get('extra_charges') if 'extra_charges' in request.form else None)
     except (ValueError, TypeError) as exc:
         flash(str(exc) if isinstance(exc, ValueError) and str(exc) else 'The template could not be saved.', 'danger')
         return redirect(url_for('projects.edit_template', template_id=template_id))
@@ -1149,6 +1154,8 @@ def edit_project(project_id):
         grand_total = _save_project_data(project, rooms_data)
         project.grand_total = grand_total
         project.status = 'complete'
+        if 'extra_charges' in request.form:                  # Delivery charges…: the whole quotation, never discounted
+            __import__('app.extra_charges', fromlist=['save']).save(project.id, request.form.get('extra_charges'))
         if not was_draft:
             db.session.add(ProjectEditLog(project_id=project.id, edited_by=current_user.id))
         # Ensure the creator (if employee) has a ProjectAccess entry
@@ -1281,6 +1288,7 @@ def delete_project(project_id):
     profiles.forget_project(project.id)
     __import__('app.pdf_choices', fromlist=['forget']).forget(project_id)
     __import__('app.photo_pages', fromlist=['forget']).forget(project_id)
+    __import__('app.extra_charges', fromlist=['forget']).forget(project_id)
     __import__('app.boms', fromlist=['forget_project']).forget_project(project_id)
     __import__('app.expenses', fromlist=['delete_for']).delete_for(project_id)
     db.session.delete(project)
@@ -1761,6 +1769,8 @@ def whatsapp_share(project_id):
     if project.discount_amount > 0:
         lines.append(f"Subtotal: Rs.{inr(project.grand_total)}")
         lines.append(f"Discount: - Rs.{inr(project.discount_amount)}")
+    for c in project.extra_charges:
+        lines.append(f"{c['name']}: Rs.{inr(c['amount'])}")
     if project.gst_amount:
         from . import quote_gst
         lines.append(f"Total: Rs.{inr(project.final_total)}")

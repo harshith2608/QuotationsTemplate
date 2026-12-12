@@ -1,5 +1,5 @@
 """Quotation numbers (app/quote_numbers.py): YYYYMMDD + that day's count, in the order made, kept when one is deleted;
-shown with the latest revision (2026111801/Rev1) on the Quotations page and the quotation's page; searchable."""
+shown with the latest revision (2020111801/Rev1) on the Quotations page and the quotation's page; searchable."""
 from datetime import datetime, timedelta
 from app import create_app, db, quote_numbers as QN
 from app.models import Project
@@ -9,7 +9,7 @@ app = create_app('development'); app.config['WTF_CSRF_ENABLED'] = False
 c = app.test_client(); c.post('/login', data={'username': 'demo-admin', 'password': 'demo1234'})
 
 with app.app_context():
-    day = datetime(2026, 11, 18, 5, 0)                     # 10:30 India time
+    day = datetime(2020, 11, 18, 5, 0)                     # 10:30 India time (long before the demo data)
     ps = Project.query.filter(Project.status != 'draft').order_by(Project.id).all()[:3]
     for i, p in enumerate(ps):
         p.created_at = day + timedelta(minutes=i)
@@ -17,14 +17,14 @@ with app.app_context():
     ids = [p.id for p in ps]
     maker = ps[1].created_by
     nums = QN.assign()
-    ok('numbered by the day, in the order made', [nums[i] for i in ids] == ['2026111801', '2026111802', '2026111803'])
+    ok('numbered by the day, in the order made', [nums[i] for i in ids] == ['2020111801', '2020111802', '2020111803'])
     ok('every saved quotation has a number, all different', len(set(nums.values())) == len(nums)
        == Project.query.filter(Project.status != 'draft').count())
 lst = c.get('/projects').text
-ok('Quotations page: the number with its latest revision', 'Quotation No.' in lst and '>2026111801' in lst)
-ok('the quotation\'s page shows it too', '2026111802' in c.get(f'/projects/{ids[1]}').text)
-ok('search by number', '2026111803' in c.get('/projects?q=2026111803').text
-   and '2026111801' not in c.get('/projects?q=2026111803').text)
+ok('Quotations page: the number with its latest revision', 'Quotation No.' in lst and '>2020111801' in lst)
+ok('the quotation\'s page shows it too', '2020111802' in c.get(f'/projects/{ids[1]}').text)
+ok('search by number', '2020111803' in c.get('/projects?q=2020111803').text
+   and '2020111801' not in c.get('/projects?q=2020111803').text)
 c.post(f'/projects/{ids[1]}/share')                         # (a revision is kept when the link is made)
 with app.app_context():
     from app import billing
@@ -32,7 +32,7 @@ with app.app_context():
     billing.record_revision(p, p.creator); p.customer_name = p.customer_name + ' X'; db.session.commit()
     billing.record_revision(p, p.creator); db.session.commit()
     rev = billing.latest_revision_number(p)
-ok(f'the latest revision is shown (stored {rev} → /Rev{rev - 1}; the original has no /Rev)', f'2026111801/Rev{rev - 1}' in c.get('/projects').text and rev and rev >= 2
+ok(f'the latest revision is shown (stored {rev} → /Rev{rev - 1}; the original has no /Rev)', f'2020111801/Rev{rev - 1}' in c.get('/projects').text and rev and rev >= 2
    and QN.label('X', 1) == 'X' and QN.label('X', 2) == 'X/Rev1')
 c.post(f'/projects/{ids[0]}/delete')
 with app.app_context():
@@ -42,7 +42,7 @@ with app.app_context():
     n3 = QN.assign()
     new_id = newp.id
 ok('deleting one keeps the others\' numbers; the next one that day gets the next count',
-   n2.get(ids[1]) == '2026111802' and n2.get(ids[2]) == '2026111803' and n3.get(new_id) == '2026111804')
+   n2.get(ids[1]) == '2020111802' and n2.get(ids[2]) == '2020111803' and n3.get(new_id) == '2020111804')
 
 # the business's own format (Settings → Quotation PDFs → Quotation numbers)
 ok('formats: the count is needed once; odd characters refused', QN.check('QT-{YYYY}') and QN.check('{NN}{NN}')
@@ -76,16 +76,16 @@ with app.app_context():
 ok('a new quotation gets the next number in that format', n4[newer_id] != n4[new_id] and n4[newer_id].startswith('SP/'))
 c.post('/admin/settings', data={'section': 'documents', 'quote_number_format': '{YYYY}{MM}{DD}{NN}', 'quote_number_start': '1'})
 with app.app_context():
-    ok('back to the default: date + count again', QN.assign()[ids[1]] == '2026111801')
+    ok('back to the default: date + count again', QN.assign()[ids[1]] == '2020111801')
 
-# On the PDF: "Quotation No: 2026111801/Rev2" beside the date; the Settings tick takes it off again
+# On the PDF: "Quotation No: 2020111801/Rev2" beside the date; the Settings tick takes it off again
 import io, re as _re
 from pypdf import PdfReader
 pdftext = lambda u: _re.sub(r'\s+', ' ', ' '.join(pg.extract_text() for pg in PdfReader(io.BytesIO(c.get(u).data)).pages))
 with app.app_context():
     want = QN.for_pdf(db.session.get(Project, ids[1]))
 t = pdftext(f'/projects/{ids[1]}/pdf/customer')
-ok(f'the customer PDF prints "Quotation No: {want}"', want.startswith('2026111801') and f'Quotation No: {want}' in t)
+ok(f'the customer PDF prints "Quotation No: {want}"', want.startswith('2020111801') and f'Quotation No: {want}' in t)
 ok('…the internal PDF too', f'Quotation No: {want}' in pdftext(f'/projects/{ids[1]}/pdf'))
 with app.app_context():
     from app import layout
