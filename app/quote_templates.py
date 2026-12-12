@@ -165,7 +165,7 @@ def delete(template_id):
 
 
 ITEM_KEYS = ('name', 'type', 'length', 'width', 'wood_type', 'work_type', 'area', 'quantity', 'unit_price', 'unit',
-             'description', 'count', 'plywood', 'finish', 'tbc', 'pending', 'image_id')
+             'description', 'count', 'plywood', 'finish', 'tbc', 'pending', 'image_id', 'depth')
 
 
 def update(template_id, rooms, discount_type='none', discount_value=0, plywood=None, extra_charges=None):

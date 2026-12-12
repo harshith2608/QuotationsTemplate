@@ -185,7 +185,8 @@ function renderPhoto(rk, ik) {
 }
 // Workshop (app/workshop.py): a carpentry line's inside design: doors, shelves, drawers, hanging rod, drawn to scale
 // (static/js/cabdesign.js). Kept per line (ik → design, sizes in mm) and saved with it; the quotation's Cut list works
-// out every part from it. The cabinet is the line's Length × Width (swap: Width × Length); No's is how many.
+// out every part from it. The cabinet is the line's Width × Height (swap: "Height is the width"); No's is how many.
+// (Designs saved before Height had hw unset: their swap meant the other way round, and they are turned on opening.)
 const WS = CATALOG.workshop || null;
 const itemDesigns = {};                      // ik → design
 // Lines the Design link shows on: carpentry by its name (a line with a design keeps it whatever its name)
@@ -249,8 +250,8 @@ function _guessType(name) {
 }
 function _dsgCfg() {
   const type = document.getElementById('dsg_type').value, swap = document.getElementById('dsg_swap').checked;
-  let [a, b] = _lineSize(_dsg.rk, _dsg.ik);
-  if (swap) [a, b] = [b, a];
+  let [a, b] = _lineSize(_dsg.rk, _dsg.ik);   // [height, width] as typed
+  if (!swap) [a, b] = [b, a];                  // the cabinet: W = the line's Width, H = its Height
   return {W: a, H: b, type, style: WS.styles[type] || {top: 'Full', drawers: 'Internal'}, cut: WS.cut, u: 1,
           snap: WSU.metric ? 5 : 12.7, back: document.getElementById('dsg_back').value === '1',
           fmt: WSU.fmt, parseW: WSU.parse};
@@ -266,7 +267,7 @@ function openDesign(rk, ik) {
   _dsgDepth(d && d.depth ? d.depth : (WS.depths[type] || 600));
   document.getElementById('dsg_back').value = d && d.back === false ? '0' : '1';
   document.getElementById('dsg_exposed').value = String((d && d.exposed) || 0);
-  document.getElementById('dsg_swap').checked = !!(d && d.swap);
+  document.getElementById('dsg_swap').checked = !!(d && (d.hw ? d.swap : !d.swap));   // older designs: the other way
   document.getElementById('dsg_remove').classList.toggle('d-none', !d);
   // a fresh element each time: the last designer's listeners stay on the old one (they would redraw its old state)
   const old = document.getElementById('dsg_cd'), root = old.cloneNode(false);
@@ -290,10 +291,10 @@ function _dsgDepthMm() {
 }
 function _dsgSize() {
   const [a, b] = _lineSize(_dsg.rk, _dsg.ik), swap = document.getElementById('dsg_swap').checked;
-  const w = swap ? b : a, h = swap ? a : b;
+  const w = swap ? a : b, h = swap ? b : a;
   document.getElementById('dsg_size').textContent = w > 0 && h > 0
-    ? `${WSU.fmt(w)} wide × ${WSU.fmt(h)} high (the line's ${swap ? 'Width × Length' : 'Length × Width'})`
-    : 'Type the line\'s size first (Length × Width = width × height of the unit).';
+    ? `${WSU.fmt(w)} wide × ${WSU.fmt(h)} high${swap ? ' (the line\'s Height is the width)' : ''}`
+    : 'Type the line\'s size first (its Height and Width).';
 }
 function _dsgValue() {
   const v = _dsg.cd.value();
@@ -301,7 +302,7 @@ function _dsgValue() {
                                           drawer_heights: v.drawer_heights || ''}]};
   return {type: document.getElementById('dsg_type').value, depth: _dsgDepthMm() || null,
           back: document.getElementById('dsg_back').value === '1', exposed: +document.getElementById('dsg_exposed').value || 0,
-          swap: document.getElementById('dsg_swap').checked, layout};
+          swap: document.getElementById('dsg_swap').checked, hw: true, layout};
 }
 let _dsgTimer = null;
 function _dsgCheck() {               // parts and hardware for what is drawn, and anything that doesn't fit (the server's rules)
@@ -378,6 +379,42 @@ function _lineCost(item, ik) {               // ₹ for the whole line, or null 
   if (c === null || isNaN(c)) return null;
   if (item.type === 'fixed' || item.type === 'boq') return (item.quantity || 0) * c;
   return (item.area || 0) * UNITS.areaFactor * c;
+}
+// Depth on lines (console: per business): printed on the quotation beside the size, never part of the area
+const DEPTH_ON = !!CATALOG.depthOn;
+const itemDepths = {};                       // ik → depth in feet
+function addDepthControl(rk, ik) {
+  if (!DEPTH_ON && !itemDepths[ik]) return;  // (a depth already typed stays editable if it's turned off later)
+  const td = document.getElementById('item_tools_' + ik) || document.querySelector(`#item_row_${ik} > td`);
+  if (!td || document.getElementById('item_depthbox_' + ik)) return;
+  const has = !!itemDepths[ik], v = decimalToFtIn(itemDepths[ik] || 0);
+  const d = document.createElement('div');
+  d.className = 'ki-depth d-flex flex-wrap align-items-center gap-1 small mt-1';
+  d.id = 'item_depthbox_' + ik;
+  d.innerHTML = `<label class="text-muted text-nowrap mb-0" for="item_dft_${ik}"
+        title="Printed on the quotation beside the size; not used in the ${escHtml(UNITS.areaLabel)}">Depth</label>
+    <div class="input-group input-group-sm" style="width:auto">
+      <input type="number" class="form-control text-center px-1" id="item_dft_${ik}" placeholder="0" min="0" max="999" step="1"
+             value="${has ? v.ft : ''}" oninput="onDepthField('${ik}')" style="max-width:52px" title="Feet">
+      <span class="input-group-text px-1 small text-muted">ft</span>
+      <input type="number" class="form-control text-center px-1" id="item_din_${ik}" placeholder="0" min="0" max="11" step="1"
+             value="${has ? v.inch : ''}" oninput="onDepthField('${ik}')" style="max-width:52px" title="Inches (0–11)">
+      <span class="input-group-text px-1 small text-muted">in</span>
+    </div><span class="text-muted">optional</span>`;
+  td.appendChild(d);
+  applyUnitInputs(d);
+}
+function setDepth(rk, ik, ft) {
+  if (!(ft > 0)) return;
+  itemDepths[ik] = ft;
+  addDepthControl(rk, ik);
+}
+function onDepthField(ik) {
+  const inEl = document.getElementById('item_din_' + ik);
+  if (inEl && parseInt(inEl.value) > 11) inEl.value = 11;
+  const ft = ftInToDecimal(parseFloat(document.getElementById('item_dft_' + ik)?.value) || 0, parseFloat(inEl?.value) || 0);
+  if (ft > 0) itemDepths[ik] = Math.round(ft * 10000) / 10000; else delete itemDepths[ik];
+  if (typeof scheduleDraftSave === 'function') scheduleDraftSave();
 }
 function addCostControl(rk, ik) {
   if (!COSTS) return;
@@ -561,7 +598,7 @@ function sizeStrip(prefix, l, w, n, handler) {
   const L = l ? decimalToFtIn(l) : null, W = w ? decimalToFtIn(w) : null;
   return `<div class="ki-boq-size d-flex flex-wrap align-items-center gap-2 mb-1 d-none" id="${prefix}_size">
       <span class="small fw-semibold text-muted">Size</span>
-      <span class="small text-muted">Length</span>${sizeInputs(prefix, 'l', L, handler)}
+      <span class="small text-muted">Height</span>${sizeInputs(prefix, 'l', L, handler)}
       <span class="ki-size-w d-flex align-items-center gap-2"><span class="small text-muted">× Width</span>${sizeInputs(prefix, 'w', W, handler)}</span>
       <span class="small text-muted">× No's</span>
       <input type="number" class="form-control form-control-sm text-center px-1" id="${prefix}_cnt" min="${NOS_ON_RATE ? '0.01' : '1'}" max="999" step="${NOS_ON_RATE ? 'any' : '1'}"
@@ -724,7 +761,7 @@ async function _doSaveDraft() {
     const itemsPayload = [];
     Object.entries(room.items).forEach(([ik, item]) => {
       const p = _itemPayload(item);
-      if (p) { if (itemPhotos[ik]) p.image_id = itemPhotos[ik]; if (itemDesigns[ik]) p.design = itemDesigns[ik]; if (COSTS) p.cost = itemCosts[ik] ?? ''; itemsPayload.push(p); }
+      if (p) { if (itemPhotos[ik]) p.image_id = itemPhotos[ik]; if (itemDesigns[ik]) p.design = itemDesigns[ik]; if (itemDepths[ik]) p.depth = itemDepths[ik]; if (COSTS) p.cost = itemCosts[ik] ?? ''; itemsPayload.push(p); }
     });
     const desc = roomDescriptionValues(rk).join('\n');
     roomsPayload.push({ name: roomName, items: itemsPayload, description: desc });
@@ -793,13 +830,13 @@ function showArea(sqft) { return (sqft * UNITS.areaFactor).toFixed(2); }     // 
 function applyUnitInputs(root) {
   // One box per size in mm / cm / inches: relabel the feet box, hide the inches box
   if (!METRIC_SIZE || !root) return;
-  root.querySelectorAll('input[id$="_lft"], input[id$="_wft"], input[id^="item_lft_"], input[id^="item_wft_"]').forEach(el => {
+  root.querySelectorAll('input[id$="_lft"], input[id$="_wft"], input[id^="item_lft_"], input[id^="item_wft_"], input[id$="_dft"]').forEach(el => {
     el.max = '999999'; el.step = 'any'; el.title = UNITS.sizeLabel;
     if (el.style.maxWidth) el.style.maxWidth = '84px';
     const label = el.nextElementSibling;
     if (label && label.classList.contains('input-group-text')) label.textContent = UNITS.sizeLabel;
   });
-  root.querySelectorAll('input[id$="_lin"], input[id$="_win"], input[id^="item_lin_"], input[id^="item_win_"]').forEach(el => {
+  root.querySelectorAll('input[id$="_lin"], input[id$="_win"], input[id^="item_lin_"], input[id^="item_win_"], input[id$="_din"]').forEach(el => {
     el.style.display = 'none';
     const label = el.nextElementSibling;
     if (label && label.classList.contains('input-group-text')) label.style.display = 'none';
@@ -1018,6 +1055,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (id.pending || id.check) aiSteps.note(rk, 'item_' + itemCounter, id.pending ? 'size' : id.check, id.name);
         if (id.image_id) setPhoto(rk, 'item_' + itemCounter, id.image_id);     // the row just added
         if (id.design) setDesign(rk, 'item_' + itemCounter, id.design);
+        if (id.depth) setDepth(rk, 'item_' + itemCounter, id.depth);
         if (id.cost !== undefined && id.cost !== null) setCost('item_' + itemCounter, id.cost);
       });
     });
@@ -1111,7 +1149,7 @@ function addRoom(presetName) {
           <thead>
             <tr>
               <th style="min-width:130px">Item Name</th>
-              <th style="min-width:122px" class="h-c1">Length${METRIC_SIZE ? ' (' + escHtml(UNITS.sizeLabel) + ')' : ''}</th>
+              <th style="min-width:122px" class="h-c1">Height${METRIC_SIZE ? ' (' + escHtml(UNITS.sizeLabel) + ')' : ''}</th>
               <th style="min-width:122px" class="h-c2">Width${METRIC_SIZE ? ' (' + escHtml(UNITS.sizeLabel) + ')' : ''}</th>
               <th style="min-width:56px" class="h-c3" title="How many identical pieces">No's</th>
               <th style="min-width:192px" class="h-c4">Material &amp; Work</th>
@@ -1213,7 +1251,7 @@ function openItemModal(rk) {
   _modalRoomKey = rk;
   const nameEl = document.getElementById('modal_item_name');
   if (nameEl) { nameEl.value = ''; nameEl.classList.remove('is-invalid'); }
-  ['modal_item_lft','modal_item_lin','modal_item_wft','modal_item_win'].forEach(id => {
+  ['modal_item_lft','modal_item_lin','modal_item_wft','modal_item_win','modal_item_dft','modal_item_din'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
   const cntEl = document.getElementById('modal_item_count'); if (cntEl) cntEl.value = 1;
@@ -1625,6 +1663,7 @@ function _insertBoqRow(rk, name, quantity, unit, rate, desc, saveDefault, length
   if (finish === undefined) applyQuoteDefaults(rk, ik);    // a new line (not one loaded from the quotation)
   addPhotoControl(rk, ik);
   addDesignControl(rk, ik);
+  addDepthControl(rk, ik);
   addCostControl(rk, ik);
   return ik;
 }
@@ -1863,6 +1902,13 @@ function saveItemFromModal() {
   const areaIn = document.getElementById('modal_item_area');
   const typedArea = areaIn && areaIn.dataset.typed ? parseFloat(areaIn.value) / UNITS.areaFactor : 0;   // kept in sqft
   const mk = _insertItemRow(_modalRoomKey, name, lFt, lIn, wFt, wIn, wood, work, ply, cnt, desc);
+  const dep = ftInToDecimal(parseFloat(document.getElementById('modal_item_dft')?.value) || 0,
+                            Math.min(parseFloat(document.getElementById('modal_item_din')?.value) || 0, 11));
+  if (dep > 0) {                                    // the Depth typed in the window: onto the line's own box
+    setDepth(_modalRoomKey, mk, Math.round(dep * 10000) / 10000);
+    const v = decimalToFtIn(dep), f = document.getElementById('item_dft_' + mk), i = document.getElementById('item_din_' + mk);
+    if (f) f.value = v.ft; if (i) i.value = v.inch;
+  }
   if (typedArea > 0 && !(ftInToDecimal(lFt, lIn) > 0 && ftInToDecimal(wFt, wIn) > 0)) setTypedArea(_modalRoomKey, mk, typedArea);
 
   const modalEl = document.getElementById('itemModal');
@@ -1957,7 +2003,7 @@ function _insertItemRow(rk, presetName, presetLFt, presetLIn, presetWFt, presetW
       <input type="number" class="form-control form-control-sm text-center fw-bold text-primary px-1 ki-area-input"
              id="item_area_${ik}" min="0" step="any" inputmode="decimal" placeholder="0"
              value="${area > 0 ? showArea(area) : ''}" oninput="onAreaTyped('${rk}','${ik}')"
-             title="Type the length and width, or the ${UNITS.areaLabel} directly" aria-label="Area in ${UNITS.areaLabel}">
+             title="Type the height and width, or the ${UNITS.areaLabel} directly" aria-label="Area in ${UNITS.areaLabel}">
     </td>
     <td class="text-center">
       <div class="ki-line-actions">
@@ -1986,6 +2032,7 @@ function _insertItemRow(rk, presetName, presetLFt, presetLIn, presetWFt, presetW
   if (area > 0) recalcAll();
   addPhotoControl(rk, ik);
   addDesignControl(rk, ik);
+  addDepthControl(rk, ik);
   addCostControl(rk, ik);
   return ik;
 }
@@ -2022,6 +2069,7 @@ function removeItem(rk, ik) {
   document.getElementById('item_descrow_' + ik)?.remove();
   if (rooms[rk] && rooms[rk].items) delete rooms[rk].items[ik];
   delete itemCosts[ik];
+  delete itemDepths[ik];
   recalcAll();
 }
 
@@ -2344,6 +2392,7 @@ function _validateForm() {
       if (!p) return;
       if (itemPhotos[ik]) p.image_id = itemPhotos[ik];
       if (itemDesigns[ik]) p.design = itemDesigns[ik];
+      if (itemDepths[ik]) p.depth = itemDepths[ik];
       if (COSTS) p.cost = itemCosts[ik] ?? '';
       itemsPayload.push(p);
       hasItem = true;

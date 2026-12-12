@@ -4,7 +4,9 @@ Ported from the One Furniture app (its Breakdown Calculator method). A line's de
     {"type": "Wardrobe", "depth": 600, "back": true, "exposed": 0, "swap": false,
      "layout": {"finish": "Light oak", "sections": [{"w": null, "doors": 2, "shelves": 4, "drawers": 2, "rod": false,
                 "drawer_heights": "250, auto", "shelf_at": […], "drawer_at": …, "rod_at": …, "face_at": "bottom"}]}}
-The cabinet's width × height are the line's Length × Width (swap: Width × Length); No's is the number of cabinets.
+The cabinet's width × height are the line's Width × Height (swap, "Height is the width": the other way round); No's is
+the number of cabinets. Designs saved before the first size was called Height have no 'hw': their swap meant the
+opposite (first size = width), and they are read that way (clean_design turns them into the new form).
 
 Cabinet method (the business's rules, Workshop settings → How parts are worked out):
   * sides full height; top and bottom fit between the sides (or the other way round)
@@ -323,7 +325,8 @@ def clean_design(raw):
     out = {'type': ' '.join(str(raw.get('type') or '').split())[:40],
            'depth': round(depth, 1) if depth and 0 < depth < 10000 else None,
            'back': raw.get('back') is not False, 'exposed': min(_i(raw.get('exposed')), 2),
-           'swap': bool(raw.get('swap')),
+           # older designs (no hw): swap meant "the first size is the height"; the same cabinet in the new form
+           'swap': bool(raw.get('swap')) if raw.get('hw') else not raw.get('swap'), 'hw': True,
            'layout': {'sections': secs}}
     if lay.get('finish') in FINISHES:
         out['layout']['finish'] = lay['finish']
@@ -371,9 +374,10 @@ class Cabinet:
     @classmethod
     def from_item(cls, item, room_name=''):
         d = design_of(item)
-        a, b = (item.length or 0) * MM_PER_FT, (item.width or 0) * MM_PER_FT
-        if d and d.get('swap'):
-            a, b = b, a
+        a, b = (item.length or 0) * MM_PER_FT, (item.width or 0) * MM_PER_FT     # the first size (Height), Width
+        first_is_width = bool(d.get('hw')) == bool(d.get('swap')) if d else False   # older designs: no hw
+        if not first_is_width:
+            a, b = b, a                    # the cabinet: width = the line's Width, height = its Height
         if item.is_boq:                # a BOQ line measured by size: its No's (also when No's is on the rate)
             n = item.boq_count if item.boq_count != 1 else max(1, round(item.rate_factor))
         else:

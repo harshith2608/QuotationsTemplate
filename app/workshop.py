@@ -37,11 +37,8 @@ def ready():
         return True
     if has_app_context() and '_ws_ready' in g:
         return g._ws_ready
-    from sqlalchemy import inspect
-    try:
-        found = 'design' in {c['name'] for c in inspect(db.session.connection()).get_columns('items', schema=schema)}
-    except Exception:
-        found = False
+    from .depth import item_columns            # (one look at the items table per request, shared)
+    found = 'design' in item_columns()
     if found:
         _ready_forever[schema] = True
     if has_app_context():

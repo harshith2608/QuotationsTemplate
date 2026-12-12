@@ -48,6 +48,13 @@ def _item_rates():
     return plywood.rate_map()
 
 
+def _alt_mobile(project):
+    """{'alt_mobile': …} when the quotation has one (only then: older snapshots stay comparable)."""
+    from . import alt_mobile
+    n = alt_mobile.get(project.id) if project.id else ''
+    return {'alt_mobile': n} if n else {}
+
+
 def quotation_snapshot(project, rooms=None):
     """Everything the customer is quoted, as plain data: customer, rooms and items with rates and amounts,
     the material summary and the totals (and GST, when shown on quotations). Uses the current rates."""
@@ -87,6 +94,8 @@ def quotation_snapshot(project, rooms=None):
                     row['image_id'] = i.image_id           # a photo on the line: only when set
                 if ws_ready and cutlist.design_of(i):
                     row['design'] = cutlist.design_of(i)   # the inside design (Workshop): only when set
+                if i.depth_ft:
+                    row['depth'] = i.depth_ft              # its depth (shown only): only when set
                 items.append(row)
             else:
                 key = plywood.item_key(i, project_ply)
@@ -106,6 +115,8 @@ def quotation_snapshot(project, rooms=None):
                     row['description'] = i.description
                 if ws_ready and cutlist.design_of(i):
                     row['design'] = cutlist.design_of(i)
+                if i.depth_ft:
+                    row['depth'] = i.depth_ft
                 items.append(row)
         room_row = {'name': room.name, 'items': items}
         desc = layout.room_description(room)
@@ -124,7 +135,8 @@ def quotation_snapshot(project, rooms=None):
     boq_total = project.boq_items_total(rooms)
     return {
         'customer': {'name': project.customer_name, 'mobile': project.mobile,
-                     'email': project.email or '', 'address': project.address or ''},
+                     'email': project.email or '', 'address': project.address or '',
+                     **_alt_mobile(project)},
         'rooms': out_rooms,
         'summary': summary,
         'fittings_label': FIXED_ITEMS_LABEL,
@@ -223,6 +235,7 @@ def restore_preview(project, snap):
                               **({'tbc': True} if it.get('tbc') else {}),
                               **({'finish': it['finish']} if it.get('finish') else {}),
                               **({'design': it['design']} if it.get('design') else {}),
+                              **({'depth': it['depth']} if it.get('depth') else {}),
                               **({'image_id': it['image_id']} if it.get('image_id') else {})})
                 subtotal += it['quantity'] * it['unit_price']
                 continue
@@ -240,6 +253,7 @@ def restore_preview(project, snap):
                           'count': it.get('count', 1), 'description': it.get('description', ''),
                           **({'area': it['area'], 'size_mode': 'area'} if typed else {}),
                           **({'design': it['design']} if it.get('design') else {}),
+                          **({'depth': it['depth']} if it.get('depth') else {}),
                           **({'image_id': it['image_id']} if it.get('image_id') else {})})
             subtotal += (round(it['area'], 4) if typed else round(it['length'] * it['width'] * it.get('count', 1), 4)) * rate
         rooms.append({'name': room['name'], 'items': items, 'description': room.get('description')})
@@ -282,7 +296,8 @@ def _describe(item):
     if not item.get('length'):                  # its area typed directly
         from . import units
         return f"{units.area(item.get('area') or 0)}, {item['material']}"
-    return f"{_fmt_dim(item['length'])} × {_fmt_dim(item['width'])}{count}, {item['material']}"
+    depth = f", depth {_fmt_dim(item['depth'])}" if item.get('depth') else ''
+    return f"{_fmt_dim(item['length'])} × {_fmt_dim(item['width'])}{count}{depth}, {item['material']}"
 
 
 def compare_snapshots(old, new):
@@ -295,7 +310,7 @@ def compare_snapshots(old, new):
 
     fields = (('quantity', 'qty'), ('unit_price', 'rate'), ('rate', 'rate'), ('tbc', 'rate'), ('amount', 'amount'),
               ('unit', 'unit'), ('description', 'description'), ('length', 'size'), ('width', 'size'),
-              ('count', 'size'), ('material', 'material'), ('finish', 'finish'), ('image_id', 'photo'))
+              ('count', 'size'), ('depth', 'size'), ('material', 'material'), ('finish', 'finish'), ('image_id', 'photo'))
 
     def changed(a, b):
         """Which parts of an item differ (missing and empty count as the same)."""
@@ -383,7 +398,7 @@ def diff_snapshots(old, new):
     if (old.get('charges') or []) != (new.get('charges') or []):
         changes.append(f"Extra charges ₹{inr(old.get('charges_total', 0), 0)} → ₹{inr(new.get('charges_total', 0), 0)}")
     oc, nc = old.get('customer', {}), new.get('customer', {})
-    for key, label in (('name', 'Customer name'), ('mobile', 'Mobile'), ('email', 'Email'), ('address', 'Address')):
+    for key, label in (('name', 'Customer name'), ('mobile', 'Mobile'), ('alt_mobile', 'Alternate mobile'), ('email', 'Email'), ('address', 'Address')):
         if (oc.get(key) or '') != (nc.get(key) or ''):
             changes.append(f'{label} changed')
     if not changes and round(old.get('total', 0), 2) != round(new.get('total', 0), 2):
@@ -883,14 +898,21 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
         designed = cutlist.line_costs(rooms)          # designed lines (Workshop plan): their cut list's cost
     except Exception:
         designed = {}
-    if not costs and not own and not designed:
+    from . import cost_sheet
+    try:
+        sheet = cost_sheet.costs(project.id, rooms)   # Your cost from materials (per item, whole quotation)
+    except Exception:
+        sheet = {'items': {}, 'whole': 0.0, 'lines': 0}
+    if not costs and not own and not designed and not sheet['lines']:
         return None
     from . import plywood
     project_ply = plywood.project_plywood(project)
     total_cost, missing = 0.0, []
     for room in rooms:
         for i in room.item_list:
-            if i.own_cost is not None:                      # your cost typed on this line wins
+            if i.id in sheet['items']:                      # its materials (Your cost from materials) win
+                total_cost += sheet['items'][i.id]
+            elif i.own_cost is not None:                    # then your cost typed on this line
                 total_cost += (i.quantity or 0) * i.own_cost if i.is_fixed else i.area * i.own_cost
             elif i.id in designed:                          # then the cut list: material + other costs + labour
                 total_cost += designed[i.id]
@@ -911,6 +933,7 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
                     missing.append(f'{room.name}: {i.name} ({i.wood_type}{" – " + i.work_type if i.work_type else ""})')
                 else:
                     total_cost += i.area * c
+    total_cost += sheet['whole']                            # materials for the whole quotation
     if invoice is False:
         invoice = active_invoice(project)
     selling, gst_removed = revenue_before_gst(project, invoice, settings, gst_registered)
@@ -918,4 +941,4 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
     return {'selling': selling, 'quoted': project.final_total, 'gst_removed': gst_removed,
             'invoiced': invoice is not None, 'cost': round(total_cost, 2), 'profit': profit_,
             'margin': round(profit_ / selling * 100, 1) if selling else 0.0, 'missing': missing, 'own': own,
-            'cut_list': len(designed)}
+            'cut_list': len(designed), 'sheet_items': len(sheet['items']), 'sheet_whole': sheet['whole']}

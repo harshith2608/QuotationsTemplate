@@ -129,6 +129,10 @@ class Project(db.Model):
             if workshop.ready():
                 from sqlalchemy.orm import undefer
                 q = q.options(undefer(Item.design))           # the inside designs (Workshop)
+            from . import depth as _depth
+            if _depth.ready():
+                from sqlalchemy.orm import undefer
+                q = q.options(undefer(Item.depth))            # depths (shown only), with the items
             for item in q:
                 items_by_room[item.room_id].append(item)
         for room in rooms:
@@ -268,6 +272,8 @@ class Item(db.Model):
     # A carpentry line's inside design for the Workshop cut list (app/cutlist.py, JSON, sizes in mm); deferred like
     # plywood: safe before the update (workshop.ready() guards every read)
     design = db.deferred(db.Column(db.Text, nullable=True, server_default=db.FetchedValue()))
+    # The line's depth in feet (app/depth.py): shown on the quotation only, never in the area; deferred like plywood
+    depth = db.deferred(db.Column(db.Float, nullable=True, server_default=db.FetchedValue()))
 
     @property
     def is_fixed(self):
@@ -352,6 +358,18 @@ class Item(db.Model):
         """The name as printed: 'Wardrobe (Acrylic finish)' for a BOQ line in another finish."""
         from .finishes import label
         return label(self.name, self.finish)
+
+    @property
+    def depth_ft(self):
+        """The line's depth in feet, or None (never reads the column before the database update)."""
+        from . import depth
+        return depth.of(self)
+
+    @property
+    def depth_text(self):
+        """'Depth: 2 ft 0 in', or ''."""
+        from . import depth
+        return depth.text(depth.of(self))
 
     @property
     def note(self):

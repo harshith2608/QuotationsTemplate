@@ -60,6 +60,12 @@
       <i class="bi bi-scissors me-1"></i>Cut list
     </a>
     {% endif %}
+    {% if cost_sheet_on and current_user.is_admin and project.status != 'draft' %}
+    <a href="{{ url_for('cost_sheet.quote', project_id=project.id) }}" class="btn btn-outline-secondary btn-sm fw-semibold"
+       title="What this job really costs you: the materials for each item and for the whole quotation (only admins see this)">
+      <i class="bi bi-calculator me-1"></i>Your cost
+    </a>
+    {% endif %}
     {% if material_list_on and project.status != 'draft' %}
     <a href="{{ url_for('materials_list.select' if can_edit else 'materials_list.view', project_id=project.id) }}" class="btn btn-outline-secondary btn-sm fw-semibold"
        title="Tick the materials for this job (what it needs is ticked already) and get the list to copy or send on WhatsApp">
@@ -334,6 +340,16 @@
               </a>
             </td>
           </tr>
+          {% if q2c.alt_mobile %}
+          <tr>
+            <td class="fw-semibold text-muted ps-0">Alternate mobile</td>
+            <td>
+              <a href="tel:{{ q2c.alt_mobile }}" class="text-decoration-none fw-bold">
+                <i class="bi bi-telephone-plus me-1 text-success"></i>{{ q2c.alt_mobile }}
+              </a>
+            </td>
+          </tr>
+          {% endif %}
           {% if project.email %}
           <tr>
             <td class="fw-semibold text-muted ps-0">Email</td>
@@ -588,7 +604,7 @@
               {% for item in room.item_list %}
               {% set amount = item.cost(item_rates, project_ply) %}
               <tr>
-                <td class="fw-medium">{{ item.display_name }}{% if item.note %}<div class="small text-muted fw-normal ki-item-note">{{ item.note }}</div>{% endif %}{% if item.photo_id %}<a href="{{ url_for('projects.item_image', image_id=item.photo_id) }}" target="_blank" rel="noopener"><img class="ki-line-photo" src="{{ url_for('projects.item_image', image_id=item.photo_id) }}" alt="Photo of {{ item.name }}" loading="lazy"></a>{% endif %}
+                <td class="fw-medium">{{ item.display_name }}{% if item.note %}<div class="small text-muted fw-normal ki-item-note">{{ item.note }}</div>{% endif %}{% if item.depth_text %}<div class="small text-muted fw-normal">{{ item.depth_text }}</div>{% endif %}{% if item.photo_id %}<a href="{{ url_for('projects.item_image', image_id=item.photo_id) }}" target="_blank" rel="noopener"><img class="ki-line-photo" src="{{ url_for('projects.item_image', image_id=item.photo_id) }}" alt="Photo of {{ item.name }}" loading="lazy"></a>{% endif %}
                   {% if item.is_boq and item.length %}<div class="small text-muted fw-normal">Size: {{ item.length|ft_in }}{% if item.width %} &times; {{ item.width|ft_in }}{% endif %}{% if item.boq_count > 1 %} &times; {{ item.boq_count }} Nos.{% endif %}</div>{% endif %}</td>
                 <td class="text-center text-nowrap">{{ '%g' % item.shown_quantity if item.quantity else '—' }}</td>
                 <td class="text-center text-nowrap">{{ item.unit_text if item.is_boq else 'Nos.' }}</td>
@@ -611,7 +627,7 @@
             <thead class="table-light">
               <tr>
                 <th>Item</th>
-                <th class="text-center d-none d-md-table-cell">Length</th>
+                <th class="text-center d-none d-md-table-cell">Height</th>
                 <th class="text-center d-none d-md-table-cell">Width</th>
                 <th class="text-center">Area ({{ units.area_label() }})</th>
                 <th class="text-center">Material &amp; Work</th>
@@ -623,7 +639,7 @@
               {% set item_subtotal = item.cost(item_rates, project_ply) %}
               {% if item.is_fixed %}
               <tr>
-                <td class="fw-medium">{{ item.display_name }}{% if item.note %}<div class="small text-muted fw-normal ki-item-note">{{ item.note }}</div>{% endif %}{% if item.photo_id %}<a href="{{ url_for('projects.item_image', image_id=item.photo_id) }}" target="_blank" rel="noopener"><img class="ki-line-photo" src="{{ url_for('projects.item_image', image_id=item.photo_id) }}" alt="Photo of {{ item.name }}" loading="lazy"></a>{% endif %}</td>
+                <td class="fw-medium">{{ item.display_name }}{% if item.note %}<div class="small text-muted fw-normal ki-item-note">{{ item.note }}</div>{% endif %}{% if item.depth_text %}<div class="small text-muted fw-normal">{{ item.depth_text }}</div>{% endif %}{% if item.photo_id %}<a href="{{ url_for('projects.item_image', image_id=item.photo_id) }}" target="_blank" rel="noopener"><img class="ki-line-photo" src="{{ url_for('projects.item_image', image_id=item.photo_id) }}" alt="Photo of {{ item.name }}" loading="lazy"></a>{% endif %}</td>
                 <td class="text-center text-muted d-none d-md-table-cell">—</td>
                 <td class="text-center text-muted d-none d-md-table-cell">—</td>
                 <td class="text-center text-muted">—</td>
@@ -638,7 +654,7 @@
               </tr>
               {% else %}
               <tr>
-                <td class="fw-medium">{{ item.name }}{% if item.count > 1 %} <span class="badge bg-light text-dark border">× {{ item.count }}</span>{% endif %}{% if item.note %}<div class="small text-muted fw-normal ki-item-note">{{ item.note }}</div>{% endif %}{% if item.photo_id %}<a href="{{ url_for('projects.item_image', image_id=item.photo_id) }}" target="_blank" rel="noopener"><img class="ki-line-photo" src="{{ url_for('projects.item_image', image_id=item.photo_id) }}" alt="Photo of {{ item.name }}" loading="lazy"></a>{% endif %}</td>
+                <td class="fw-medium">{{ item.name }}{% if item.count > 1 %} <span class="badge bg-light text-dark border">× {{ item.count }}</span>{% endif %}{% if item.note %}<div class="small text-muted fw-normal ki-item-note">{{ item.note }}</div>{% endif %}{% if item.depth_text %}<div class="small text-muted fw-normal">{{ item.depth_text }}</div>{% endif %}{% if item.photo_id %}<a href="{{ url_for('projects.item_image', image_id=item.photo_id) }}" target="_blank" rel="noopener"><img class="ki-line-photo" src="{{ url_for('projects.item_image', image_id=item.photo_id) }}" alt="Photo of {{ item.name }}" loading="lazy"></a>{% endif %}</td>
                 <td class="text-center text-nowrap d-none d-md-table-cell">{{ item.length | ft_in if item.length else '—' }}</td>
                 <td class="text-center text-nowrap d-none d-md-table-cell">{{ item.width | ft_in if item.width else '—' }}</td>
                 <td class="text-center fw-semibold">{{ (units.area_value(item.area))|inr }}</td>
@@ -1166,6 +1182,10 @@
     {% if pr.cut_list %}
     <div class="small text-muted mt-1"><i class="bi bi-scissors me-1"></i>{{ pr.cut_list }} designed item{{ '' if pr.cut_list == 1 else 's' }}
       use{{ 's' if pr.cut_list == 1 }} {{ 'its' if pr.cut_list == 1 else 'their' }} cut list: boards, laminate, hardware, other costs and labour (Admin → Workshop).</div>
+    {% endif %}
+    {% if pr.sheet_items or pr.sheet_whole %}
+    <div class="small text-muted mt-1"><i class="bi bi-calculator me-1"></i>{% if pr.sheet_items %}{{ pr.sheet_items }} item{{ '' if pr.sheet_items == 1 else 's' }} use{{ 's' if pr.sheet_items == 1 }} the materials in Your cost{% endif %}{% if pr.sheet_whole %}{{ ', plus' if pr.sheet_items }} &#8377;{{ pr.sheet_whole|inr(0) }} for the whole quotation{% endif %}.
+      {% if cost_sheet_on %}<a href="{{ url_for('cost_sheet.quote', project_id=project.id) }}">Open Your cost</a>{% endif %}</div>
     {% endif %}
     {% if pr.own %}
     <div class="small text-muted mt-1"><i class="bi bi-pencil me-1"></i>{{ pr.own }} item{{ '' if pr.own == 1 else 's' }} use{{ 's' if pr.own == 1 }} the cost typed on the quotation; the rest use Costs &amp; profit.</div>
