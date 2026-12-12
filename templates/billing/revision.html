@@ -82,6 +82,7 @@
     <div class="d-flex justify-content-between border-top pt-2 small">
       <span>Subtotal</span><span>&#8377;{{ (snap.subtotal)|inr }}</span></div>
     {% if snap.discount.amount %}<div class="d-flex justify-content-between small text-danger"><span>Discount</span><span>− &#8377;{{ (snap.discount.amount)|inr }}</span></div>{% endif %}
+    {% for c in snap.charges or [] %}<div class="d-flex justify-content-between small"><span>{{ c.name }}</span><span>&#8377;{{ (c.amount)|inr }}</span></div>{% endfor %}
     <div class="d-flex justify-content-between fw-bold"><span>Total</span><span>&#8377;{{ (snap.total)|inr }}</span></div>
   </div>
 </div>

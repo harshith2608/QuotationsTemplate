@@ -48,7 +48,7 @@ def start_from_project(project):
     return {'rooms_json': _build_rooms_json(project), 'discount_type': project.discount_type or 'none',
             'discount_value': project.discount_value or 0, 'plywood_thickness': project.plywood_thickness or '',
             'photo_pages': photo_pages.for_project(project.id), 'cover_photo': photo_pages.cover_photo(project.id),
-            'package': photo_pages.package(project.id)}
+            'package': photo_pages.package(project.id), 'extra_charges': project.extra_charges}
 
 
 def start_from_template(template):
@@ -56,7 +56,8 @@ def start_from_template(template):
             'discount_value': template.get('discount_value') or 0, 'plywood_thickness': template.get('plywood_thickness') or '',
             'plywood': template.get('plywood'), 'photo_pages': template.get('photo_pages') or [],
             'cover_photo': template.get('cover_photo'),
-            'package': template.get('package') or template.get('name') or ''}   # the package: its own, else its name
+            'package': template.get('package') or template.get('name') or '',   # the package: its own, else its name
+            'extra_charges': template.get('extra_charges') or []}
 
 
 def save(name, project):
@@ -75,6 +76,7 @@ def save(name, project):
                       'plywood_thickness': start['plywood_thickness'], 'plywood': plywood.project_plywood(project),
                       'photo_pages': start.get('photo_pages') or [],          # its cover / About us / gallery pages
                       'cover_photo': start.get('cover_photo'),                 # the designed cover's photo
+                      'extra_charges': start.get('extra_charges') or [],       # Delivery charges…, for the whole quotation
                       'saved_at': datetime.utcnow().isoformat(timespec='seconds')})
     _store(templates)
     return tid
@@ -166,7 +168,7 @@ ITEM_KEYS = ('name', 'type', 'length', 'width', 'wood_type', 'work_type', 'area'
              'description', 'count', 'plywood', 'finish', 'tbc', 'pending', 'image_id')
 
 
-def update(template_id, rooms, discount_type='none', discount_value=0, plywood=None):
+def update(template_id, rooms, discount_type='none', discount_value=0, plywood=None, extra_charges=None):
     """Save an edited template's rooms (the quotation form in template mode: no customer; lines without a size are
     kept, marked pending), its discount and plywood. Quotations made from it earlier don't change."""
     templates = _load()
@@ -188,6 +190,9 @@ def update(template_id, rooms, discount_type='none', discount_value=0, plywood=N
              discount_value=max(float(discount_value or 0), 0), saved_at=datetime.utcnow().isoformat(timespec='seconds'))
     if plywood is not None:
         t['plywood'] = plywood or None
+    if extra_charges is not None:
+        from . import extra_charges as XC
+        t['extra_charges'] = XC.clean(extra_charges)
     _store(templates)
     return t
 

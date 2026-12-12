@@ -154,6 +154,7 @@
         {% if not (room_rows or boq_sections) %}<tr><td>Subtotal</td><td class="text-end text-nowrap">&#8377;{{ (snap.subtotal)|inr }}</td></tr>{% endif %}
         <tr class="text-danger"><td>Discount{% if snap.discount.type == 'percentage' %} ({{ '%g'|format(snap.discount.value) }}%){% endif %}</td><td class="text-end text-nowrap">− &#8377;{{ (snap.discount.amount)|inr }}</td></tr>
       {% endif %}
+      {% for c in snap.charges or [] %}<tr><td>{{ c.name }}</td><td class="text-end text-nowrap">&#8377;{{ (c.amount)|inr }}</td></tr>{% endfor %}
       {% if snap.gst %}
       <tr><td>Total</td><td class="text-end text-nowrap">&#8377;{{ (snap.total)|inr }}</td></tr>
       <tr><td>GST @ {{ '%g' % snap.gst_rate }}%</td><td class="text-end text-nowrap">&#8377;{{ (snap.gst)|inr }}</td></tr>

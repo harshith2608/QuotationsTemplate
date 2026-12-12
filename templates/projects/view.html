@@ -392,6 +392,10 @@
             <tr><td class="fw-semibold text-end text-danger">Discount{% if project.discount_type == 'percentage' %} ({{ project.discount_value | int }}%){% endif %}</td>
                 <td class="fw-semibold text-end text-danger text-nowrap">- &#8377;{{ (project.discount_amount)|inr }}</td></tr>
             {% endif %}
+            {% for c in project.extra_charges %}
+            <tr><td class="fw-semibold text-end">{{ c.name }}</td>
+                <td class="fw-semibold text-end text-nowrap">&#8377;{{ (c.amount)|inr }}</td></tr>
+            {% endfor %}
             {% if project.gst_amount %}
             <tr><td class="fw-semibold text-end">Total</td>
                 <td class="fw-semibold text-end text-nowrap">&#8377;{{ (project.final_total)|inr }}</td></tr>
@@ -437,6 +441,10 @@
             <span>- &#8377;{{ (project.discount_amount)|inr }}</span>
           </div>
           {% endif %}
+          {% for c in project.extra_charges %}
+          <div class="d-flex justify-content-between py-1 small fw-semibold"><span>{{ c.name }}</span>
+            <span>&#8377;{{ (c.amount)|inr }}</span></div>
+          {% endfor %}
           {% if project.gst_amount %}
           <div class="d-flex justify-content-between py-1 small fw-semibold"><span>Total</span>
             <span>&#8377;{{ (project.final_total)|inr }}</span></div>
@@ -503,6 +511,10 @@
               <td class="fw-semibold text-end text-danger">- &#8377;{{ (project.discount_amount)|inr }}</td>
             </tr>
             {% endif %}
+            {% for c in project.extra_charges %}
+            <tr><td colspan="3" class="fw-semibold text-end">{{ c.name }}</td>
+                <td class="fw-semibold text-end">&#8377;{{ (c.amount)|inr }}</td></tr>
+            {% endfor %}
             {% if project.gst_amount %}
             <tr><td colspan="3" class="fw-semibold text-end">Total</td>
                 <td class="fw-semibold text-end">&#8377;{{ (project.final_total)|inr }}</td></tr>

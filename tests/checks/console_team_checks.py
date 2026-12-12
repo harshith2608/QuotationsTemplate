@@ -38,7 +38,7 @@ ok('owner signs in as before (no username)', r.status_code == 302 and r.headers[
 ok('owner: Requests and Team in the menu', '/requests' in owner.get('/').text and '/team' in owner.get('/').text)
 sc = owner.get('/calls').text
 ok('Sales calls: a new request (no trial yet) at the top, above the trials, with the quick answers open',
-   'New trial requests' in sc and 'Kumar Woodcraft' in sc and sc.index('Kumar Woodcraft') < sc.index('<h2 style="margin-top:22px">Trials')
+   'New trial requests' in sc and 'Kumar Woodcraft' in sc and sc.index('Kumar Woodcraft') < sc.index('<h2 id="trials"')
    and '<details class="card call-answers" open' in sc and 'tel:+919876543210' in sc)
 r = owner.post(f'/requests/{lead_id}/follow-up', data={'status': 'no_answer', 'note': 'rang twice',
                                                          'next_on': (datetime.utcnow() + timedelta(hours=5, minutes=30)).date().isoformat(),
@@ -50,10 +50,27 @@ ok('…an outside address is never followed', owner.post(f'/requests/{lead_id}/f
 r = owner.post(f'/leads/{lead_id}/dismiss', data={'next': '/calls'})
 sc = owner.get('/calls').text
 ok('Remove: off Sales calls (back there), under Not interested, Interested again brings it back',
-   r.headers['Location'].endswith('/calls') and 'Kumar Woodcraft' not in sc.split('<h2 style="margin-top:22px">Trials')[0]
+   r.headers['Location'].endswith('/calls') and 'Kumar Woodcraft' not in sc.split('<h2 id="trials"')[0]
    and 'Kumar Woodcraft' in owner.get('/requests?view=closed').text)
 owner.post(f'/leads/{lead_id}/restore', data={'next': '/requests'})
 ok('…restored: due again', 'Kumar Woodcraft' in owner.get('/calls').text and '>Remove</button>' in owner.get('/calls').text)
+sc = owner.get('/calls').text
+ok('Sales calls: the quick answers first, then the new requests', sc.index('call-answers') < sc.index('id="new-requests"'))
+with crypto.using_key(LEADS_KEY), le.begin() as conn:       # 12 newer requests: the newest first, 10 a page
+    conn.execute(Lead.__table__.insert(), [dict(name=f'Newer {i}', phone=f'9198765000{i:02d}', business_type='interiors',
+                 company_name=f'Newer Firm {i:02d}', created_at=datetime.utcnow() + timedelta(minutes=i)) for i in range(12)])
+sc = owner.get('/calls').text.split('<h2 id="trials"')[0]
+ok('…the newest request first, 10 a page', sc.index('Newer Firm 11') < sc.index('Newer Firm 10')
+   and 'Kumar Woodcraft' not in sc and 'Page 1 of 2' in sc and 'rp=2' in sc)
+sc2 = owner.get('/calls?rp=2').text.split('<h2 id="trials"')[0]
+ok('…older ones on the next page', 'Kumar Woodcraft' in sc2 and 'Newer Firm 11' not in sc2)
+from app import console as _console
+with app.test_request_context('/calls'):
+    due, _ = _console._due_requests([{'phone': '919876543210', 'contact': {'email': 'NEWER@x.example'}}])
+    ok('a request from someone who already has a trial (same phone) is left out',
+       all(l['company_name'] != 'Kumar Woodcraft' for l in due) and len(due) == 12)
+with le.begin() as conn:
+    conn.execute(text("DELETE FROM leads WHERE name LIKE 'Newer %'"))
 
 from app import console_team
 with app.app_context():

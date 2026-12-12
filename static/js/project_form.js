@@ -1003,6 +1003,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (dvalEl) { dvalEl.value = savedValue; dvalEl.style.display = 'block'; }
   }
 
+  initExtraCharges();
+
   let existingRooms = [];
   try { existingRooms = JSON.parse(document.getElementById('existing-rooms-data').textContent || '[]'); }
   catch (e) { existingRooms = []; }
@@ -2177,7 +2179,8 @@ function _updateFinalTotal(grandTotal) {
     discountAmount = Math.min(dval, grandTotal);
   }
   discountAmount = Math.max(0, discountAmount);
-  const finalTotal = Math.max(0, grandTotal - discountAmount);
+  // Extra charges (delivery…): for the whole quotation, added after the discount (never discounted)
+  const finalTotal = Math.max(0, grandTotal - discountAmount) + extraChargesTotal();
 
   // Show/hide discount row
   if (rowEl) rowEl.style.display = (dtype !== 'none' && dval > 0) ? 'flex' : 'none';
@@ -2199,6 +2202,51 @@ function _updateFinalTotal(grandTotal) {
   if (typeField) typeField.value = dtype;
   if (valField)  valField.value  = dval;
 }
+
+// ── Extra charges: name + amount rows, kept as JSON in the hidden field extra_charges ──
+function _extraChargeRow(c) {
+  const wrap = document.getElementById('extra-charges-rows');
+  if (!wrap) return;
+  const row = document.createElement('div');
+  row.className = 'd-flex gap-1 align-items-center mb-2 ki-extra-charge';
+  row.innerHTML = '<input type="text" class="form-control form-control-sm" list="extra-charge-names" maxlength="60" placeholder="e.g. Delivery charges" data-x="name">'
+    + '<input type="number" class="form-control form-control-sm" min="0" step="0.01" placeholder="₹" style="max-width:6.5rem" data-x="amount">'
+    + '<button type="button" class="btn btn-sm btn-link text-danger px-1" title="Remove this charge" aria-label="Remove this charge"><i class="bi bi-x-lg"></i></button>';
+  row.querySelector('[data-x="name"]').value = c.name || '';
+  row.querySelector('[data-x="amount"]').value = c.amount || '';
+  row.querySelectorAll('input').forEach(el => el.addEventListener('input', onExtraChargesChange));
+  row.querySelector('button').addEventListener('click', () => { row.remove(); onExtraChargesChange(); });
+  wrap.appendChild(row);
+  return row;
+}
+
+function addExtraCharge() {
+  const row = _extraChargeRow({});
+  if (row) row.querySelector('[data-x="name"]').focus();
+}
+
+function extraCharges() {
+  return [...document.querySelectorAll('#extra-charges-rows .ki-extra-charge')].map(row => ({
+    name: row.querySelector('[data-x="name"]').value.trim(),
+    amount: parseFloat(row.querySelector('[data-x="amount"]').value) || 0,
+  })).filter(c => c.name && c.amount > 0);
+}
+
+function extraChargesTotal() {
+  const field = document.getElementById('extra_charges_field');
+  if (field) field.value = JSON.stringify(extraCharges());
+  return extraCharges().reduce((t, c) => t + c.amount, 0);
+}
+
+function initExtraCharges() {
+  const field = document.getElementById('extra_charges_field');
+  if (!field) return;
+  let saved = [];
+  try { saved = JSON.parse(field.value || '[]'); } catch (e) { saved = []; }
+  (Array.isArray(saved) ? saved : []).forEach(_extraChargeRow);
+}
+
+function onExtraChargesChange() { onDiscountChange(); }
 
 function onDiscountChange() {
   const typeEl = document.getElementById('discount_type_select');

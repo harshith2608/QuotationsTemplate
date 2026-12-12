@@ -1657,6 +1657,7 @@ def _call_rows(view, q='', with_all=False):
     needle = q.strip().lower()
     rows = [r for r in cl['rows'] if keep(r) and (not needle or needle in ' '.join(
         str(x) for x in (r['slug'], r.get('company_name'), *r['contact'].values())).lower())]
+    rows.sort(key=lambda r: r.get('stage') == 'ended')       # trials that have ended after the running ones (stable)
     return (rows, cl['counts'], cl['rows']) if with_all else (rows, cl['counts'])
 
 
@@ -1761,15 +1762,23 @@ def calls_page():
     q = request.args.get('q', '')
     rows, counts, every = _call_rows(view, q, with_all=True)
     schedule = _schedule(every)
-    for r in rows[:150]:
+    all_rows = len(rows)
+    rows, trials_page = _page(rows, CALLS_PER_PAGE, 'page')     # running trials first, ended ones after (paged)
+    for r in rows:
         r['message'] = _followup_message(r)
         r['qr'] = _call_qr(r['phone'])
     for _, items in schedule:
         for i in items:
             i['r'].setdefault('qr', _call_qr(i['r']['phone']))
     from . import console_team, texts
-    requests_due, today = _due_requests() if can('console.request_followup') else (None, None)
+    requests_due, today = _due_requests(every) if can('console.request_followup') else (None, None)
+    requests_page_ = None
+    if requests_due is not None:
+        requests_due, requests_page_ = _page(requests_due, REQUESTS_PER_PAGE, 'rp')
+        for l in requests_due:
+            l['qr'] = _call_qr(l.get('phone'))
     return render_template('console/calls.html', rows=rows, counts=counts, view=view, q=q, views=CALL_VIEWS,
+                           all_rows=all_rows, trials_page=trials_page, requests_pg=requests_page_,
                            schedule=schedule, modes=followups.MODES, requests_due=requests_due,
                            statuses=console_team.STATUSES, today=today, lead_wa=texts.get('lead_whatsapp')[1],
                            trial_cap=console_team.trial_days_cap(g.console_member) if is_member() else 90,
@@ -2292,9 +2301,15 @@ def _with_followups(leads):
     return today
 
 
-def _due_requests():
-    """Sales calls, at the top: website requests with no trial yet that are new or due a call today, the
-    longest-waiting first (with a QR code to dial). None when the website's requests aren't connected."""
+def _phone10(value):
+    d = re.sub(r'\D', '', value or '')
+    return d[-10:] if len(d) >= 10 else ''
+
+
+def _due_requests(trial_rows=()):
+    """Sales calls, at the top: website requests with no trial yet that are new or due a call today, the newest
+    first. A request from someone who already has a trial (the same phone or email as a trial's, e.g. one set up
+    before requests were linked to trials) is left out. None when the website's requests aren't connected."""
     try:
         leads = load_leads(500)
     except Exception:
@@ -2302,11 +2317,22 @@ def _due_requests():
     if leads is None:
         return None, None
     today = _with_followups(leads)
-    due = [l for l in leads if l['due']]
-    due.sort(key=lambda l: (l['next_on'] or date.min, l['created_at'] or datetime.min))
-    for l in due[:100]:
-        l['qr'] = _call_qr(l.get('phone'))
+    phones = {_phone10(r.get('phone') or (r.get('contact') or {}).get('phone')) for r in trial_rows} - {''}
+    emails = {((r.get('contact') or {}).get('email') or '').strip().lower() for r in trial_rows} - {''}
+    due = [l for l in leads if l['due'] and _phone10(l.get('phone')) not in phones
+           and (l.get('email') or '').strip().lower() not in emails]
+    due.sort(key=lambda l: l['created_at'] or datetime.min, reverse=True)
     return due, today
+
+
+CALLS_PER_PAGE, REQUESTS_PER_PAGE = 15, 10
+
+
+def _page(items, per, arg):
+    """(this page's items, {'n', 'pages', 'arg'}) from request.args[arg] (1 when missing or out of range)."""
+    pages = max(1, -(-len(items) // per))
+    n = min(max(request.args.get(arg, 1, type=int) or 1, 1), pages)
+    return items[(n - 1) * per:n * per], {'n': n, 'pages': pages, 'arg': arg, 'total': len(items)}
 
 
 @console_bp.route('/requests')

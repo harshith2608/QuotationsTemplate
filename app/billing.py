@@ -133,6 +133,7 @@ def quotation_snapshot(project, rooms=None):
         'subtotal': round(project.grand_total or 0, 2),
         'discount': {'type': project.discount_type or 'none', 'value': project.discount_value or 0,
                      'amount': project.discount_amount},
+        **({'charges': project.extra_charges, 'charges_total': project.charges_total} if project.extra_charges else {}),
         'total': project.final_total,
         **({'gst_rate': _qg.rate(), 'gst': project.gst_amount, 'payable': project.total_payable} if _qg.enabled() else {}),
         'plywood': project.plywood_thickness or '',
@@ -247,7 +248,9 @@ def restore_preview(project, snap):
     dtype, dval = d.get('type') or 'none', d.get('value') or 0
     discount = (round(subtotal * dval / 100, 2) if dtype == 'percentage' else
                 round(min(dval, subtotal), 2) if dtype == 'fixed' else 0.0)
-    return {'rooms': rooms, 'subtotal': subtotal, 'discount': discount, 'total': round(max(subtotal - discount, 0), 2),
+    charges = snap.get('charges') or []                 # extra charges: never discounted
+    return {'rooms': rooms, 'subtotal': subtotal, 'discount': discount, 'charges': charges,
+            'total': round(max(subtotal - discount, 0) + sum(c['amount'] for c in charges), 2),
             'rate_changes': list(changes.values()), 'missing': sorted(set(missing))}
 
 
@@ -331,7 +334,7 @@ def compare_snapshots(old, new):
                     'old_description': (o or {}).get('description') or '', 'new_description': (n or {}).get('description') or ''})
     pick = lambda snap, key: (snap.get(key) if key != 'discount' else (snap.get('discount') or {}).get('amount')) or 0
     totals = [(label, pick(old, key), pick(new, key)) for label, key in
-              (('Subtotal', 'subtotal'), ('Discount', 'discount'), ('Total', 'total'), ('GST', 'gst'),
+              (('Subtotal', 'subtotal'), ('Discount', 'discount'), ('Extra charges', 'charges_total'), ('Total', 'total'), ('GST', 'gst'),
                ('Grand total (incl. GST)', 'payable'))
               if key in ('subtotal', 'total') or pick(old, key) or pick(new, key)]
     return {'rooms': out, 'totals': totals,
@@ -377,6 +380,8 @@ def diff_snapshots(old, new):
     od, nd = old.get('discount', {}), new.get('discount', {})
     if round(od.get('amount', 0), 2) != round(nd.get('amount', 0), 2):
         changes.append(f"Discount ₹{inr(od.get('amount', 0), 0)} → ₹{inr(nd.get('amount', 0), 0)}")
+    if (old.get('charges') or []) != (new.get('charges') or []):
+        changes.append(f"Extra charges ₹{inr(old.get('charges_total', 0), 0)} → ₹{inr(new.get('charges_total', 0), 0)}")
     oc, nc = old.get('customer', {}), new.get('customer', {})
     for key, label in (('name', 'Customer name'), ('mobile', 'Mobile'), ('email', 'Email'), ('address', 'Address')):
         if (oc.get(key) or '') != (nc.get(key) or ''):
@@ -562,7 +567,7 @@ def invoice_lines(snapshot, hsn='', layout=LAYOUT_ROOMS):
                                              if it.get('length') else '') + f"{M.customer_label(it['material'])}",
                                   'hsn': hsn, 'qty': round(units.area_value(it['area']), 2), 'unit': units.area_label(),
                                   'rate': round(units.rate_value(it['rate']), 2), 'amount': it['amount']})
-        return lines
+        return lines + _charge_lines(snapshot, hsn, room='Extra charges')
     lines = [{'description': s['label'], 'hsn': hsn, 'qty': round(units.area_value(s['area']), 2), 'unit': units.area_label(),
               'rate': round(units.rate_value(s['rate']), 2), 'amount': s['amount']} for s in snapshot['summary']]
     fittings = {}
@@ -575,7 +580,14 @@ def invoice_lines(snapshot, hsn='', layout=LAYOUT_ROOMS):
     for (name, price, unit), qty in fittings.items():
         lines.append({'description': name, 'hsn': hsn, 'qty': round(qty, 4), 'unit': unit, 'rate': price,
                       'amount': round(qty * price, 2)})
-    return lines
+    return lines + _charge_lines(snapshot, hsn)
+
+
+def _charge_lines(snapshot, hsn, room=None):
+    """The quotation's extra charges (app/extra_charges.py), each a line of its own after the rooms: the invoice's
+    discount (the quotation's amount) stays on the rooms only."""
+    return [{**({'room': room} if room else {}), 'description': c['name'], 'hsn': hsn, 'qty': 1, 'unit': 'lump sum',
+             'rate': c['amount'], 'amount': c['amount']} for c in snapshot.get('charges') or []]
 
 
 def build_invoice(project, issued_on, gst_rate, prices, customer_gstin='', place_code='', hsn='', notes='',
@@ -772,6 +784,7 @@ def balances_due(user):
             if r.project_id not in reminded or r.sent_at > reminded[r.project_id]:
                 reminded[r.project_id] = r.sent_at
     rows = []
+    __import__('app.extra_charges', fromlist=['prefetch']).prefetch([p.id for p in projects])
     for p in projects:
         inv = invoiced.get(p.id)
         if p.stage not in DUE_STAGES and not inv:

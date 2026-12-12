@@ -159,6 +159,7 @@ def dashboard():
     projects = Project.query.options(load_only(
         Project.id, Project.created_by, Project.stage, Project.status, Project.mobile,
         Project.grand_total, Project.discount_type, Project.discount_value)).all()
+    __import__('app.extra_charges', fromlist=['prefetch']).prefetch([p.id for p in projects])   # (in one query)
 
     # Employee performance stats
     per_user = {}

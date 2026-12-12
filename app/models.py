@@ -182,8 +182,19 @@ class Project(db.Model):
         return 0.0
 
     @property
+    def extra_charges(self):
+        """[{'name', 'amount'}]: charges for the whole quotation, in no room (app/extra_charges.py)."""
+        from . import extra_charges
+        return extra_charges.get(self.id)
+
+    @property
+    def charges_total(self):
+        return round(sum(c['amount'] for c in self.extra_charges), 2)
+
+    @property
     def final_total(self):
-        return round(max((self.grand_total or 0) - self.discount_amount, 0), 2)
+        """The rooms less the discount, plus the extra charges (never discounted)."""
+        return round(max((self.grand_total or 0) - self.discount_amount, 0) + self.charges_total, 2)
 
     @property
     def gst_amount(self):

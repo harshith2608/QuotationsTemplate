@@ -218,6 +218,8 @@
          value="{{ project.discount_type if project else (start.discount_type if start else 'none') }}">
   <input type="hidden" name="discount_value" id="discount_value_field"
          value="{{ project.discount_value if project else (start.discount_value if start else '0') }}">
+  <input type="hidden" name="extra_charges" id="extra_charges_field"
+         value="{{ request.form.get('extra_charges', '[]') if request.method == 'POST' else ((project.extra_charges if project else (start.extra_charges if start and start.extra_charges else []))|tojson|forceescape) }}">
 
   <div class="row g-3">
     <!-- LEFT: Customer + Rooms -->
@@ -434,6 +436,18 @@
               <span class="small text-danger">Discount</span>
               <span class="small text-danger fw-semibold" id="discount-amount-display">- &#8377;0.00</span>
             </div>
+          </div>
+
+          <!-- Extra charges: the whole quotation, in no room; the discount isn't on them -->
+          <div class="border rounded-2 p-2 mb-2 bg-light" id="extra-charges">
+            <div class="small fw-semibold text-muted mb-1">
+              <i class="bi bi-truck me-1"></i>Extra charges
+            </div>
+            <div class="small text-muted mb-2" style="font-size:.75rem">For the whole quotation (delivery, transport…): added after the discount, not discounted.</div>
+            <div id="extra-charges-rows"></div>
+            <button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="addExtraCharge()">
+              <i class="bi bi-plus-lg me-1"></i>Add a charge</button>
+            <datalist id="extra-charge-names">{% for n in charge_suggestions %}<option value="{{ n }}">{% endfor %}</datalist>
           </div>
 
           {% if quote_gst_rate %}
