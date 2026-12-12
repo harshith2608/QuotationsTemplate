@@ -830,13 +830,13 @@ function showArea(sqft) { return (sqft * UNITS.areaFactor).toFixed(2); }     // 
 function applyUnitInputs(root) {
   // One box per size in mm / cm / inches: relabel the feet box, hide the inches box
   if (!METRIC_SIZE || !root) return;
-  root.querySelectorAll('input[id$="_lft"], input[id$="_wft"], input[id^="item_lft_"], input[id^="item_wft_"], input[id^="item_dft_"]').forEach(el => {
+  root.querySelectorAll('input[id$="_lft"], input[id$="_wft"], input[id^="item_lft_"], input[id^="item_wft_"], input[id$="_dft"]').forEach(el => {
     el.max = '999999'; el.step = 'any'; el.title = UNITS.sizeLabel;
     if (el.style.maxWidth) el.style.maxWidth = '84px';
     const label = el.nextElementSibling;
     if (label && label.classList.contains('input-group-text')) label.textContent = UNITS.sizeLabel;
   });
-  root.querySelectorAll('input[id$="_lin"], input[id$="_win"], input[id^="item_lin_"], input[id^="item_win_"], input[id^="item_din_"]').forEach(el => {
+  root.querySelectorAll('input[id$="_lin"], input[id$="_win"], input[id^="item_lin_"], input[id^="item_win_"], input[id$="_din"]').forEach(el => {
     el.style.display = 'none';
     const label = el.nextElementSibling;
     if (label && label.classList.contains('input-group-text')) label.style.display = 'none';
@@ -1251,7 +1251,7 @@ function openItemModal(rk) {
   _modalRoomKey = rk;
   const nameEl = document.getElementById('modal_item_name');
   if (nameEl) { nameEl.value = ''; nameEl.classList.remove('is-invalid'); }
-  ['modal_item_lft','modal_item_lin','modal_item_wft','modal_item_win'].forEach(id => {
+  ['modal_item_lft','modal_item_lin','modal_item_wft','modal_item_win','modal_item_dft','modal_item_din'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
   const cntEl = document.getElementById('modal_item_count'); if (cntEl) cntEl.value = 1;
@@ -1902,6 +1902,13 @@ function saveItemFromModal() {
   const areaIn = document.getElementById('modal_item_area');
   const typedArea = areaIn && areaIn.dataset.typed ? parseFloat(areaIn.value) / UNITS.areaFactor : 0;   // kept in sqft
   const mk = _insertItemRow(_modalRoomKey, name, lFt, lIn, wFt, wIn, wood, work, ply, cnt, desc);
+  const dep = ftInToDecimal(parseFloat(document.getElementById('modal_item_dft')?.value) || 0,
+                            Math.min(parseFloat(document.getElementById('modal_item_din')?.value) || 0, 11));
+  if (dep > 0) {                                    // the Depth typed in the window: onto the line's own box
+    setDepth(_modalRoomKey, mk, Math.round(dep * 10000) / 10000);
+    const v = decimalToFtIn(dep), f = document.getElementById('item_dft_' + mk), i = document.getElementById('item_din_' + mk);
+    if (f) f.value = v.ft; if (i) i.value = v.inch;
+  }
   if (typedArea > 0 && !(ftInToDecimal(lFt, lIn) > 0 && ftInToDecimal(wFt, wIn) > 0)) setTypedArea(_modalRoomKey, mk, typedArea);
 
   const modalEl = document.getElementById('itemModal');

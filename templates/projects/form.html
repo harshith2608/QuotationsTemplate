@@ -262,7 +262,7 @@
                 <span class="input-group-text"><i class="bi bi-telephone-plus"></i></span>
                 <input type="tel" class="form-control" name="alt_mobile" id="alt_mobile"
                        value="{{ form_data.get('alt_mobile', '') }}" maxlength="20" pattern="[0-9+\-\s()]{7,20}"
-                       placeholder="e.g. another family member's number" autocomplete="off">
+                       autocomplete="off">
                 <div class="invalid-feedback">Type a valid number, or leave it empty.</div>
               </div>
             </div>
@@ -640,10 +640,23 @@
             </div>
           </div>
         </div>
-        <div class="mb-3" style="max-width:160px">
+        <div class="d-flex flex-wrap gap-3 mb-3">
+        <div style="max-width:160px">
           <label class="form-label fw-medium small mb-1" for="modal_item_count">No's <span class="text-muted fw-normal">(identical pieces)</span></label>
           <input type="number" class="form-control text-center" id="modal_item_count" min="1" max="999" step="1" value="1"
                  oninput="modalCalcArea()">
+        </div>
+        {% if depth_on %}
+        <div>
+          <label class="form-label fw-medium small mb-1" for="modal_item_dft">Depth <span class="text-muted fw-normal">(optional, not in the area)</span></label>
+          <div class="input-group" style="max-width:220px">
+            <input type="number" class="form-control text-center" id="modal_item_dft" placeholder="0" min="0" max="999" step="1" title="Feet">
+            <span class="input-group-text small text-muted">ft</span>
+            <input type="number" class="form-control text-center" id="modal_item_din" placeholder="0" min="0" max="11" step="1" title="Inches">
+            <span class="input-group-text small text-muted">in</span>
+          </div>
+        </div>
+        {% endif %}
         </div>
         <div class="mb-3">
           <label class="form-label fw-medium small mb-1">Material &amp; Work Type</label>
