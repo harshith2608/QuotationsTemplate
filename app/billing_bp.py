@@ -374,6 +374,7 @@ def restore_revision(project_id, number):
     cust, d = snap.get('customer') or {}, snap.get('discount') or {}
     project.customer_name = cust.get('name') or project.customer_name
     project.mobile = cust.get('mobile') or project.mobile
+    __import__('app.alt_mobile', fromlist=['save']).save(project.id, cust.get('alt_mobile') or '')
     project.email = cust.get('email') or None
     project.address = cust.get('address') or None
     project.discount_type = d.get('type') if d.get('type') in ('percentage', 'fixed') else 'none'

@@ -153,6 +153,8 @@ def _form_catalog(project, rooms=None):
         from . import finishes
         cat['boq_form']['finishes'] = finishes.for_form()     # Laminate / Acrylic +25%… (None: no finishes)
     cat['charge_suggestions'] = __import__('app.extra_charges', fromlist=['SUGGESTIONS']).SUGGESTIONS
+    from . import depth
+    cat['depth_on'] = depth.enabled()                     # the Depth box on each line (console: per business)
     return cat
 
 
@@ -223,6 +225,15 @@ def _save_project_data(project, rooms_data, remember=True):
     from . import cutlist, workshop
     ws_ready = workshop.ready()        # designs are kept even if Workshop is turned off later
 
+    from . import depth as _depth
+    depth_ready = _depth.ready()       # a depth typed is kept even if the Depth box is turned off later
+
+    def _set_depth(item, data):
+        if depth_ready:
+            d = _depth.clean(data.get('depth'))
+            if d:
+                item.depth = d
+
     def _set_design(item, data):
         d = cutlist.clean_design(data.get('design')) if ws_ready and data.get('design') else None
         if d and item.length and item.width:
@@ -292,6 +303,7 @@ def _save_project_data(project, rooms_data, remember=True):
                     item.image_id = _int(id_.get('image_id'))
                 if kind == 'boq':
                     _set_design(item, id_)
+                _set_depth(item, id_)
                 _set_cost(item, id_, room_name, cost_ok, kept_costs, per_area=False)
                 db.session.add(item)
                 grand_total += quantity * unit_price
@@ -337,6 +349,7 @@ def _save_project_data(project, rooms_data, remember=True):
             if img_ok and _int(id_.get('image_id')) in img_ok:
                 item.image_id = _int(id_.get('image_id'))
             _set_design(item, id_)
+            _set_depth(item, id_)
             _set_cost(item, id_, room_name, cost_ok, kept_costs, per_area=True)
             item_ply = None
             if ply_ready:                      # only once the database has the column
@@ -505,6 +518,7 @@ def create_project():
                                    price_list=_get_price_list(),
                                    form_data={'customer_name': customer_name,
                                               'mobile': mobile,
+                                              'alt_mobile': request.form.get('alt_mobile', ''),
                                               'email': email,
                                               'address': address,
                                               'plywood_thickness': plywood_thickness},
@@ -549,6 +563,8 @@ def create_project():
         project.status = 'complete'
         if 'extra_charges' in request.form:                  # Delivery charges…: the whole quotation, never discounted
             __import__('app.extra_charges', fromlist=['save']).save(project.id, request.form.get('extra_charges'))
+        if 'alt_mobile' in request.form:                     # optional, on the quotation beside the mobile
+            __import__('app.alt_mobile', fromlist=['save']).save(project.id, request.form.get('alt_mobile'))
         _ensure_creator_access(project, current_user)
         from . import photo_pages                            # a template's / duplicated quotation's photo pages
         if request.form.get('photo_pages') and photo_pages.enabled():
@@ -952,6 +968,7 @@ def view_project(project_id):
         'profit': billing.profit(project, rooms, invoice=invoice, settings=billing.invoice_settings(settings))
                   if current_user.is_admin or _staff_sees_costs() else None,
         'wa_number': billing.whatsapp_number(project.mobile),
+        'alt_mobile': __import__('app.alt_mobile', fromlist=['get']).get(project.id),
         'email_ready': billing.email_ready(settings),
     }
     from . import expenses as _exp
@@ -1138,6 +1155,7 @@ def edit_project(project_id):
                                    price_list=_get_price_list(),
                                    form_data={'customer_name': customer_name,
                                               'mobile': mobile, 'email': email,
+                                              'alt_mobile': request.form.get('alt_mobile', ''),
                                               'plywood_thickness': plywood_thickness},
                                    rooms_json=rooms_json,
                                    project=project)
@@ -1157,6 +1175,8 @@ def edit_project(project_id):
         project.status = 'complete'
         if 'extra_charges' in request.form:                  # Delivery charges…: the whole quotation, never discounted
             __import__('app.extra_charges', fromlist=['save']).save(project.id, request.form.get('extra_charges'))
+        if 'alt_mobile' in request.form:                     # optional, on the quotation beside the mobile
+            __import__('app.alt_mobile', fromlist=['save']).save(project.id, request.form.get('alt_mobile'))
         if not was_draft:
             db.session.add(ProjectEditLog(project_id=project.id, edited_by=current_user.id))
         # Ensure the creator (if employee) has a ProjectAccess entry
@@ -1183,6 +1203,7 @@ def edit_project(project_id):
                            form_data={
                                'customer_name': project.customer_name,
                                'mobile': project.mobile,
+                               'alt_mobile': __import__('app.alt_mobile', fromlist=['get']).get(project.id),
                                'email': project.email or '',
                                'address': project.address or '',
                                'plywood_thickness': project.plywood_thickness or ''
@@ -1227,6 +1248,7 @@ def _build_rooms_json(project, rooms=None, costs=False):
                     **({'finish': item.finish} if item.finish else {}),
                     **({'image_id': item.image_id} if img_ready and item.image_id else {}),
                     **design(item),
+                    **({'depth': item.depth_ft} if item.depth_ft else {}),
                     **cost(item),
                     'plywood': plywood.item_plywood(item),
                     'count': (item.rate_factor if item.rate_factor != 1 else item.boq_count) if item.is_boq else item.count,
@@ -1290,6 +1312,7 @@ def delete_project(project_id):
     __import__('app.pdf_choices', fromlist=['forget']).forget(project_id)
     __import__('app.photo_pages', fromlist=['forget']).forget(project_id)
     __import__('app.extra_charges', fromlist=['forget']).forget(project_id)
+    __import__('app.alt_mobile', fromlist=['forget']).forget(project_id)
     __import__('app.cost_sheet', fromlist=['forget']).forget(project_id)
     __import__('app.boms', fromlist=['forget_project']).forget_project(project_id)
     __import__('app.expenses', fromlist=['delete_for']).delete_for(project_id)

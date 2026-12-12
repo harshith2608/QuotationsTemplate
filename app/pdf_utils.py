@@ -18,6 +18,7 @@ from .models import AppSetting
 from .catalog import BOQ_ITEMS_LABEL, FIXED_ITEMS_LABEL
 from . import materials as M
 from . import units
+from . import alt_mobile
 from .branding import get_brand, tint, luminance, readable_text_on, load_logo_png
 from .numbers import inr
 
@@ -284,6 +285,11 @@ def _with_thanks(elements, paragraph):
     elements.append(KeepTogether(([last] if last is not None else []) + tail + [Spacer(1, 8), paragraph]))
 
 
+def _mobiles(mobile, alt=''):
+    """'98480 12345 / 90000 00001': the mobile, and the alternate number when there is one."""
+    return ' / '.join(x for x in (mobile or '', alt or '') if x)
+
+
 def _name_desc(it):
     """An item's name, with its description (if typed) under it, smaller and grey."""
     text = escape(it['name'])
@@ -308,7 +314,7 @@ def _room_rows_elements(project, page_width, palette, styles, snap=None):
     centred = ParagraphStyle('RRC', parent=small, alignment=TA_CENTER)
     # No's holds a count ("2") or, for BOQ lines, a quantity with its unit ("1,995 Sq.ft/ R.ft"): wide enough, and wrapping
     cw = [page_width * f for f in (0.04, 0.14, 0.20, 0.22, 0.085, 0.085, 0.10, 0.13)]
-    head = Table([['#', 'Room', 'Material Description', 'Item', 'Length', 'Width', "No's", 'Amount (Rs.)']], colWidths=cw)
+    head = Table([['#', 'Room', 'Material Description', 'Item', 'Height', 'Width', "No's", 'Amount (Rs.)']], colWidths=cw)
     head.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, -1), TABLE_HEADER_BG), ('TEXTCOLOR', (0, 0), (-1, -1), TABLE_HEADER_FG),
         ('FONTNAME', (0, 0), (-1, -1), _F.b), ('FONTSIZE', (0, 0), (-1, -1), 8),
@@ -545,7 +551,7 @@ def generate_pdf(project, payment_settings=None, total_paid=0.0):
     elements.append(Paragraph("Customer Details", section_style))
     elements.append(Spacer(1, 4))
     cust_data = [
-        ['Customer Name', project.customer_name, 'Mobile', project.mobile],
+        ['Customer Name', project.customer_name, 'Mobile', _mobiles(project.mobile, alt_mobile.get(project.id))],
         ['Email', project.email or '—', 'Prepared By', project.creator.display_name],
     ]
     built = _built_up_area(project)
@@ -594,7 +600,7 @@ def generate_pdf(project, payment_settings=None, total_paid=0.0):
 
     def _name_cell(item, extra=''):
         text = escape(item.display_name + (f' × {item.count}' if not item.is_fixed and item.count > 1 else ''))
-        notes = '\n'.join(x for x in (item.note, extra) if x)
+        notes = '\n'.join(x for x in (item.note, item.depth_text, extra) if x)
         if notes:
             text += f'<br/><font size="7" color="#546e7a">{escape(notes).replace(chr(10), "<br/>")}</font>'
         pic = item_images.pdf_image(photos.get(item.photo_id), 2.4, 2.4) if photos.get(item.photo_id) else None
@@ -647,7 +653,7 @@ def generate_pdf(project, payment_settings=None, total_paid=0.0):
         else:
             widths = col_widths
             rows = [[Paragraph(head_text, head_style), '', '', '', '', ''],
-                    ['Item Name', 'Length', 'Width', 'Material', f'Area ({units.area_label()})', 'Subtotal (Rs.)']]
+                    ['Item Name', 'Height', 'Width', 'Material', f'Area ({units.area_label()})', 'Subtotal (Rs.)']]
             for item in items:
                 if item.is_fixed:
                     # Fitting/accessory or BOQ line in a room with measured items: quantity × unit price
@@ -965,6 +971,7 @@ def generate_customer_pdf(project, payment_settings=None, total_paid=0.0, revisi
         _revision_ref(project, revision.number)            # an earlier version: always say which
         + f'Date: {(revision.created_at + timedelta(hours=5, minutes=30)).strftime("%d %B %Y")}' + _valid_line(revision.created_at))
     cust = rsnap['customer'] if rsnap else {'name': project.customer_name, 'mobile': project.mobile,
+                                            'alt_mobile': alt_mobile.get(project.id),
                                             'email': project.email or '', 'address': project.address or ''}
     from . import presentation
     cover = presentation.enabled() if cover is None else cover   # title page, About us, …, Next steps (per business)
@@ -1006,7 +1013,7 @@ def generate_customer_pdf(project, payment_settings=None, total_paid=0.0, revisi
     elements.append(Paragraph("Customer Details", section_style))
     elements.append(Spacer(1, 4))
     cust_data = [
-        ['Customer Name', cust['name'], 'Mobile', cust['mobile']],
+        ['Customer Name', cust['name'], 'Mobile', _mobiles(cust['mobile'], cust.get('alt_mobile'))],
         ['Email', cust['email'] or '—', 'Prepared By', project.creator.display_name],
     ]
     built = _built_up_area(project)
@@ -1387,7 +1394,7 @@ def _title_page(project, cust, ref, page_width, palette, styles):
             Paragraph('QUOTATION', center('CvQ', 13, BRAND_ACCENT, bold=True, space=10)),
             Paragraph('Prepared for', center('CvFor', 10, colors.HexColor('#546e7a'), space=4)),
             Paragraph(escape(cust['name'] or ''), center('CvCust', 22, bold=True, space=6))]
-    for line in [cust.get('address') or '', cust.get('mobile') or '', cust.get('email') or '']:
+    for line in [cust.get('address') or '', _mobiles(cust.get('mobile'), cust.get('alt_mobile')), cust.get('email') or '']:
         if line:
             out.append(Paragraph(escape(line).replace('\n', '<br/>'), center('CvCl', 10, colors.HexColor('#37474f'), space=2)))
     cells = [line.replace('Date:', '').strip() for line in ref.split('\n') if line.strip()]

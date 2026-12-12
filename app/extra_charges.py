@@ -44,6 +44,7 @@ def get(project_id):
     from .models import AppSetting
     if not project_id:
         return []
+    AppSetting.prefetch([_key(project_id), f'quote_altmobile_{int(project_id)}'])   # its alternate mobile too: one query
     raw = AppSetting.get(_key(project_id), '') or ''
     if not raw:
         return []
@@ -67,8 +68,8 @@ def total(project_id):
 def prefetch(project_ids):
     from .models import AppSetting
     ids = [i for i in project_ids if i]
-    if ids:
-        AppSetting.prefetch([_key(i) for i in ids])
+    if ids:                        # (with their alternate mobiles: the same query, so a later get needs none)
+        AppSetting.prefetch([k for i in ids for k in (_key(i), f'quote_altmobile_{int(i)}')])
 
 
 def forget(project_id):

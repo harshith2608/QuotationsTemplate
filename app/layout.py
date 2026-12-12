@@ -138,7 +138,7 @@ def boq_rows(snapshot, show=None):
     size; fittings their quantity and price; BOQ lines exactly as typed. Amounts come from the snapshot.
     A measured line says its material and size first, then what the business typed about it.
     show: what to print (app/pdf_choices.py: description, material, size…); None: everything."""
-    from . import boq, units
+    from . import boq, depth, units
     show = show or {}
     on = lambda k: show.get(k, True)
     out = []
@@ -151,6 +151,8 @@ def boq_rows(snapshot, show=None):
                 size = f"{units.length(it['length'])} × {units.length(it['width'])}" if it.get('length') else ''
                 if size and it.get('count', 1) > 1:
                     size += f" × {it['count']} No's"
+                if it.get('depth'):
+                    size = ' · '.join(x for x in (size, depth.text(it['depth'])) if x)
                 mat = line_material(it['material'])
                 if mat.partition(' · ')[0].strip().lower() == (it['name'] or '').strip().lower():
                     mat = mat.partition(' · ')[2]      # the item is named after its material: not said twice
@@ -165,7 +167,8 @@ def boq_rows(snapshot, show=None):
                 lump = unit == boq.LUMP_SUM
                 size = boq.size_text(it)
                 desc = '\n'.join(x for x in (desc if on('description') else '',
-                                              f'Size: {size}' if size and on('size') else '') if x)
+                                              f'Size: {size}' if size and on('size') else '',
+                                              depth.text(it.get('depth')) if on('size') else '') if x)
                 from .finishes import label
                 lines.append({'no': n, 'title': label(it['name'], it.get('finish')), 'description': desc, 'qty': it['quantity'],
                               'image_id': it.get('image_id'),
@@ -252,6 +255,14 @@ def room_rows(snapshot):
 
 
 def _room_item(it):
+    row = _room_item_row(it)
+    if it.get('depth'):                        # shown under the item's name: "Depth: 2 ft"
+        from . import depth
+        row['description'] = '\n'.join(x for x in (depth.text(it['depth']), row.get('description') or '') if x)
+    return row
+
+
+def _room_item_row(it):
     if it['type'] == 'boq':                    # no sizes: its quantity and unit, e.g. "696 Sq.ft"
         from . import boq
         return {'name': it['name'], 'length': it.get('length') or None, 'width': it.get('width') or None,

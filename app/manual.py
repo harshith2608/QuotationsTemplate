@@ -69,6 +69,19 @@ ARTICLES = [
                 'The discount is on your rooms only: the charges are added after it. With GST on quotations, GST is on the whole total.',
                 'Save. The PDF, the customer\'s link, WhatsApp and the invoice show each charge after the discount.',
                 'A template or a duplicated quotation keeps its charges.']),
+    dict(id='depth', title='Show a depth on a line (shown only, not in the area)', link='projects.create_project', needs='depth',
+         summary='A Depth box under each line: printed beside its Height × Width, never part of the area or the price.',
+         tags='depth deep size height width wardrobe kitchen thickness dimensions three sizes 3d',
+         steps=['On the quotation form, type the line\'s Height and Width as usual: they make its area.',
+                'Under the item\'s name, type its Depth (optional), in your own unit.',
+                'Save. The quotation page, the PDFs and the customer\'s link show "Depth" with the item; the area and the price stay Height × Width.',
+                'A template or a duplicated quotation keeps the depths.']),
+    dict(id='alt-mobile', title='Add an alternate mobile number for the customer', link='projects.create_project',
+         summary='An optional second number (a family member\'s, the site\'s) on the quotation, beside the mobile.',
+         tags='alternate mobile number second phone another contact family customer optional',
+         steps=['On the quotation form, under Mobile number, type the Alternate mobile number (optional).',
+                'Save. It shows on the quotation page and in the PDF\'s customer details, after the mobile number.',
+                'Edit the quotation to change it, or clear it to remove it. WhatsApp still goes to the main mobile number.']),
     dict(id='nos', title='No\'s: identical pieces on a line', link='projects.create_project',
          summary='Two identical shutters on one line: No\'s 2 multiplies the area.',
          tags="nos no's number pieces count quantity identical multiply",
@@ -421,7 +434,7 @@ ARTICLES = [
     dict(id='design-inside', title='Design a wardrobe or unit (doors, shelves, drawers)', link='projects.list_projects', needs='workshop',
          summary='Draw the inside of a carpentry line to scale; the quotation\'s Cut list is worked out from it.',
          tags='design inside wardrobe kitchen unit cabinet doors shelves drawers hanging rod loft tv drawing workshop carpentry sections',
-         steps=['Edit the quotation. Type the line\'s size first: Length is the unit\'s width, Width its height (tick "Width is the height" if you typed them the other way).',
+         steps=['Edit the quotation. Type the line\'s size first: its Height and Width (tick "Height is the width" if you typed them the other way).',
                 'Tap Design under the item\'s name (it shows on wardrobes, kitchen units, lofts, TV units and other carpentry).',
                 'Choose the kind and the depth, then a starting layout, or set Sections, Doors, Shelves, Drawers and Hanging rod yourself.',
                 'Tap a section in the drawing to change it, drag a divider to resize it, and drag shelves, drawers or the rod up and down.',
@@ -501,6 +514,11 @@ def flags():
     try:
         from . import cost_sheet
         out['cost_sheet'] = cost_sheet.enabled()
+    except Exception:
+        pass
+    try:
+        from . import depth
+        out['depth'] = depth.enabled()
     except Exception:
         pass
     try:

@@ -176,6 +176,15 @@
     <input type="hidden" name="on" value="{{ '0' if boq.cost_sheet.on else '1' }}">
     <button class="btn" type="submit">{{ 'Turn "Your cost from materials" off' if boq.cost_sheet.on else 'Turn "Your cost from materials" on' }}</button>
   </form>
+  <div style="border-top:1px solid var(--line);padding-top:12px"><strong>Depth on lines</strong> · <span class="badge {{ 'b-active' if boq.depth.on else 'b-other' }}">{{ 'on' if boq.depth.on else 'off' }}</span>{% if not boq.depth.ready %} <span class="muted small">(needs Update all)</span>{% endif %}</div>
+  <p class="muted small" style="margin:0">A Depth box on each line of the quotation form (e.g. a wardrobe's 2 ft). It is
+    printed beside the Height × Width on the quotation page, PDFs and the customer's link; it is never part of the area
+    or the price. Turning it off hides the box; depths already typed keep printing.</p>
+  <form method="post" action="{{ url_for('console.customer_depth', slug=row.slug) }}" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="on" value="{{ '0' if boq.depth.on else '1' }}">
+    <button class="btn" type="submit">{{ 'Turn "Depth on lines" off' if boq.depth.on else 'Turn "Depth on lines" on' }}</button>
+  </form>
   <div style="border-top:1px solid var(--line);padding-top:12px"><strong>GST on quotations</strong> · <span class="badge {{ 'b-active' if boq.gst.on else 'b-other' }}">{{ ('on, ' ~ ('%g' % boq.gst.rate) ~ '%') if boq.gst.on else 'off' }}</span></div>
   <p class="muted small" style="margin:0">Quotations show their total, then GST at this rate, then the grand total with
     GST: on the quotation page, the PDF, the customer's link and WhatsApp. What the customer owes (balance, reminders)

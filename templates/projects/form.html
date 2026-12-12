@@ -257,6 +257,16 @@
               </div>
             </div>
             <div class="col-12 col-sm-6">
+              <label class="form-label fw-medium" for="alt_mobile">Alternate mobile number <span class="text-muted small">(optional)</span></label>
+              <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-telephone-plus"></i></span>
+                <input type="tel" class="form-control" name="alt_mobile" id="alt_mobile"
+                       value="{{ form_data.get('alt_mobile', '') }}" maxlength="20" pattern="[0-9+\-\s()]{7,20}"
+                       placeholder="e.g. another family member's number" autocomplete="off">
+                <div class="invalid-feedback">Type a valid number, or leave it empty.</div>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6">
               <label class="form-label fw-medium">Email <span class="text-muted small">(optional)</span></label>
               <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-envelope"></i></span>
@@ -608,7 +618,7 @@
         <div id="modal_measured_fields">
         <div class="row g-2 mb-3">
           <div class="col-6">
-            <label class="form-label fw-medium small mb-1">Length</label>
+            <label class="form-label fw-medium small mb-1">Height</label>
             <div class="input-group">
               <input type="number" class="form-control text-center" id="modal_item_lft"
                      placeholder="0" min="0" max="999" step="1" oninput="modalCalcArea()" title="Feet">
@@ -691,7 +701,7 @@
           <div class="col-6 col-md-2"><label class="form-label small mb-1" for="dsg_exposed">Visible sides</label>
             <select class="form-select form-select-sm" id="dsg_exposed"><option value="0">None</option><option value="1">One</option><option value="2">Both</option></select></div>
           <div class="col-12 col-md-2 d-flex align-items-end"><div class="form-check small mb-1">
-            <input class="form-check-input" type="checkbox" id="dsg_swap"><label class="form-check-label" for="dsg_swap">Width is the height</label></div></div>
+            <input class="form-check-input" type="checkbox" id="dsg_swap"><label class="form-check-label" for="dsg_swap">Height is the width</label></div></div>
         </div>
         <div id="dsg_cd"></div>
         <div class="small mt-2" id="dsg_info" aria-live="polite"></div>
@@ -782,6 +792,7 @@
     itemImages:  {{ (item_images or false)|tojson }},
     itemCosts:   {{ (item_costs or none)|tojson }},               // your cost on each line (console; admins + allowed staff)
     gstRate:     {{ (quote_gst_rate or 0)|tojson }},
+    depthOn:     {{ (depth_on or false)|tojson }},             // a Depth box on each line, shown only (console: per business)
     workshop:    {{ (workshop_form or none)|tojson }},          // the cabinet designer (Workshop): kinds, depths, rules                 // GST % added on quotations (console: per business)          // photos on lines (console: per business)
     imageUpload: {{ url_for('projects.upload_item_image')|tojson }},
     imageUrl:    {{ url_for('projects.item_image', image_id=0)|tojson }},

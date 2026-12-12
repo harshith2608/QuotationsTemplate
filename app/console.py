@@ -2889,6 +2889,36 @@ def customer_unlock(slug):
     return redirect(url_for('console.customer_detail', slug=slug))
 
 
+@console_bp.route('/trials/<slug>/depth', methods=['POST'])
+@login_required
+def trial_depth(slug):
+    _trial_or_404(slug)
+    on = request.form.get('on') == '1'
+    try:
+        ops.set_depth(slug, on)
+    except Exception as exc:
+        flash(str(exc), 'error')
+    else:
+        audit('trial_depth', slug, 'on' if on else 'off')
+        flash(f'"Depth on lines" is now {"on" if on else "off"} for "{slug}".', 'ok')
+    return redirect(url_for('console.trial_detail', slug=slug) + '#features')
+
+
+@console_bp.route('/customers/<slug>/depth', methods=['POST'])
+@login_required
+def customer_depth(slug):
+    _customer_or_404(slug)
+    on = request.form.get('on') == '1'
+    try:
+        _customers().set_depth(slug, on)
+    except Exception as exc:
+        flash(str(exc), 'error')
+    else:
+        audit('customer_depth', slug, 'on' if on else 'off')
+        flash(f'"Depth on lines" is now {"on" if on else "off"} for "{slug}".', 'ok')
+    return redirect(url_for('console.customer_detail', slug=slug) + '#features')
+
+
 @console_bp.route('/trials/<slug>/cost-sheet', methods=['POST'])
 @login_required
 def trial_cost_sheet(slug):
