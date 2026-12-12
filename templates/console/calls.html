@@ -3,25 +3,34 @@
 {% block content %}
 {% include "console/_calls_style.html" %}
 <h1>Sales calls</h1>
+{% macro pager(pg, extra) %}{% if pg and pg.pages > 1 %}
+<div class="row" style="gap:8px;align-items:center;margin:10px 0">
+  {% if pg.n > 1 %}<a class="btn btn-sm" href="{{ url_for('console.calls_page', **dict(extra, **{pg.arg: pg.n - 1})) }}">← {{ 'Newer' if pg.arg == 'rp' else 'Previous' }}</a>{% endif %}
+  <span class="muted small">Page {{ pg.n }} of {{ pg.pages }} · {{ pg.total }} in all</span>
+  {% if pg.n < pg.pages %}<a class="btn btn-sm" href="{{ url_for('console.calls_page', **dict(extra, **{pg.arg: pg.n + 1})) }}">{{ 'Older' if pg.arg == 'rp' else 'Next' }} →</a>{% endif %}
+</div>{% endif %}{% endmacro %}
+{% set keep_args = {'show': view if view != 'to_call' else None, 'q': q or None, 'page': trials_page.n if trials_page.n > 1 else None,
+                    'rp': requests_pg.n if requests_pg and requests_pg.n > 1 else None} %}
+<div style="margin:6px 0 10px">{% set open_answers = requests_due is not none and requests_due|length > 0 %}{% include "console/_call_answers.html" %}</div>
 {% if requests_due is not none %}
-<h2 style="margin-top:6px">New trial requests <span class="muted small">{{ requests_due|length }}</span></h2>
-<p class="muted small">People who filled in the website's form and don't have a trial yet: new ones, and those whose next
-  call is today. Call them with the quick answers open, note how it went, and set up their trial after the demo.
+<h2 id="new-requests" style="margin-top:6px">New trial requests <span class="muted small">{{ requests_pg.total }}</span></h2>
+<p class="muted small">People who filled in the website's form and don't have a trial yet, the newest first: new ones,
+  and those whose next call is today. Call them, note how it went, and set up their trial after the demo.
   {% if can('console.requests_page') %}<a href="{{ url_for('console.requests_page', view='all') }}">All requests →</a>{% endif %}</p>
-<div style="margin:10px 0">{% set open_answers = requests_due|length > 0 %}{% include "console/_call_answers.html" %}</div>
 {% if not requests_due %}<p class="muted">No new requests to call right now. 🎉</p>{% endif %}
 <div class="list">
 {% for l in requests_due %}
-  {% set view = 'due' %}{% set back = url_for('console.calls_page') ~ '#lead-' ~ l.id %}
+  {% set view = 'due' %}{% set back = url_for('console.calls_page', rp=requests_pg.n if requests_pg.n > 1 else None) ~ '#lead-' ~ l.id %}
   {% include "console/_lead_card.html" %}
 {% endfor %}
 </div>
+{{ pager(requests_pg, keep_args) }}
 {% endif %}
 
 {% include "console/_call_schedule.html" %}
 
-<h2 style="margin-top:22px">Trials</h2>
-<p class="muted small">Running trials, to phone them one by one: how far they got, their number and email, what to
+<h2 id="trials" style="margin-top:22px">Trials</h2>
+<p class="muted small">Trials, to phone them one by one (running ones first, those that have ended after them): how far they got, their number and email, what to
   talk about, and everything said so far. After a call, note how it went: <strong>interested</strong> marks it hot,
   <strong>call back</strong> brings it back on that date, <strong>not interested</strong> takes it off the list.
   Working from the laptop? Scan the QR code with your phone to call.</p>
@@ -35,8 +44,6 @@
   <div class="card" style="min-width:130px"><div class="muted small">Called this week</div><div style="font-size:1.5rem;font-weight:700">{{ counts.week }}</div></div>
 </div>
 
-{% if requests_due is none %}<div style="margin-top:14px">{% set open_answers = false %}{% include "console/_call_answers.html" %}</div>{% endif %}
-
 <form method="get" class="row" style="margin-top:14px">
   <div class="grow"><label for="callQ">Search</label>
     <input type="search" id="callQ" name="q" value="{{ q }}" placeholder="Name, firm, city, phone or email"></div>
@@ -47,13 +54,14 @@
   {% if rows %}<a class="btn btn-primary" href="{{ url_for('console.calls_mode', show=view) }}">Start calling: one at a time →</a>{% endif %}
 </form>
 
-<h3>{{ dict(views)[view] if view in dict(views) else 'To call' }} <span class="muted small">{{ rows|length }}</span></h3>
+<h3>{{ dict(views)[view] if view in dict(views) else 'To call' }} <span class="muted small">{{ all_rows }}</span></h3>
 {% if not rows %}<p class="muted">{{ 'Nobody matches that.' if q else 'Nobody here right now. 🎉' }}</p>{% endif %}
 <div class="stack">
 {% for r in rows %}
-  {% set back = url_for('console.calls_page', show=view, q=q or None) ~ '#t-' ~ r.slug %}
+  {% set back = url_for('console.calls_page', show=view, q=q or None, page=trials_page.n if trials_page.n > 1 else None) ~ '#t-' ~ r.slug %}
   {% set big = false %}{% set after_log = none %}
   {% include "console/_call_card.html" %}
 {% endfor %}
 </div>
+{{ pager(trials_page, keep_args) }}
 {% endblock %}
