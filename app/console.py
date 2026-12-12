@@ -2889,6 +2889,36 @@ def customer_unlock(slug):
     return redirect(url_for('console.customer_detail', slug=slug))
 
 
+@console_bp.route('/trials/<slug>/cost-sheet', methods=['POST'])
+@login_required
+def trial_cost_sheet(slug):
+    _trial_or_404(slug)
+    on = request.form.get('on') == '1'
+    try:
+        ops.set_cost_sheet(slug, on)
+    except Exception as exc:
+        flash(str(exc), 'error')
+    else:
+        audit('trial_cost_sheet', slug, 'on' if on else 'off')
+        flash(f'"Your cost from materials" is now {"on" if on else "off"} for "{slug}".', 'ok')
+    return redirect(url_for('console.trial_detail', slug=slug) + '#features')
+
+
+@console_bp.route('/customers/<slug>/cost-sheet', methods=['POST'])
+@login_required
+def customer_cost_sheet(slug):
+    _customer_or_404(slug)
+    on = request.form.get('on') == '1'
+    try:
+        _customers().set_cost_sheet(slug, on)
+    except Exception as exc:
+        flash(str(exc), 'error')
+    else:
+        audit('customer_cost_sheet', slug, 'on' if on else 'off')
+        flash(f'"Your cost from materials" is now {"on" if on else "off"} for "{slug}".', 'ok')
+    return redirect(url_for('console.customer_detail', slug=slug) + '#features')
+
+
 @console_bp.route('/customers/<slug>/costs', methods=['POST'])
 @login_required
 def customer_costs(slug):

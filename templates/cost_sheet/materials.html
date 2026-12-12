@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Cost materials{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between mt-3 mb-3 gap-2">
+  <h4 class="mb-0 fw-bold ki-page-title"><i class="bi bi-box-seam me-2 text-primary"></i>Cost materials</h4>
+  <a href="{{ url_for('admin.costs') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-graph-up-arrow me-1"></i>Costs &amp; profit</a>
+</div>
+
+<div class="alert alert-info py-2 small">
+  <i class="bi bi-eye-slash me-1"></i>
+  What your materials, hardware and labour <strong>cost you</strong>, each in its own unit. On a saved quotation,
+  <strong>Your cost</strong> lets you pick from this list for each item or for the whole quotation, to see what the job
+  really costs and your profit. <strong>Only admins see this</strong>: never on PDFs, WhatsApp or the customer's link.
+</div>
+
+<form method="POST" id="matForm" data-unsaved>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="materials" id="matField">
+  <div class="card shadow-sm border-0 mb-3">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0" id="matTable">
+          <thead class="table-light"><tr>
+            <th style="min-width:14rem">Material</th>
+            <th style="min-width:9rem">Group <span class="fw-normal text-muted small">(optional)</span></th>
+            <th style="width:8rem">Unit</th>
+            <th style="width:9rem">Your cost per unit (&#8377;)</th>
+            <th style="width:7rem">Wastage %</th>
+            <th style="width:2.5rem"></th>
+          </tr></thead>
+          <tbody id="matRows"></tbody>
+        </table>
+      </div>
+      <p class="text-muted small text-center my-3 {{ 'd-none' if materials }}" id="matEmpty">No materials yet. Add your first,
+        e.g. 18mm BWP ply · Board · sheet · 2,800.</p>
+    </div>
+    <div class="card-footer bg-transparent d-flex flex-wrap gap-2 justify-content-between">
+      <button type="button" class="btn btn-outline-secondary btn-sm" onclick="addMat({})"><i class="bi bi-plus-lg me-1"></i>Add a material</button>
+      <button type="submit" class="btn btn-primary ki-btn-primary btn-sm"><i class="bi bi-check-circle me-1"></i>Save</button>
+    </div>
+  </div>
+</form>
+<p class="small text-muted">Units in sqft / sq m are entered as length × width on a quotation; rft / rmt as a length;
+  everything else as a quantity. Wastage is added on top (10% on 4 sheets costs 4.4 sheets). Changing a cost here doesn't
+  change quotations already costed until you tap <strong>Use today's costs</strong> on them.</p>
+<datalist id="matGroups">{% for g in ['Board', 'Laminate', 'Edge band', 'Hardware', 'Glass', 'Paint', 'Electrical', 'Labour', 'Transport', 'Other'] %}<option value="{{ g }}">{% endfor %}</datalist>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const MAT_UNITS = {{ units|tojson }};
+function addMat(m) {
+  const tr = document.createElement('tr');
+  tr.dataset.id = m.id || '';
+  tr.innerHTML = '<td><input class="form-control form-control-sm" data-k="name" maxlength="80" placeholder="e.g. 18mm BWP ply"></td>'
+    + '<td><input class="form-control form-control-sm" data-k="group" maxlength="40" list="matGroups" placeholder="e.g. Board"></td>'
+    + '<td><select class="form-select form-select-sm" data-k="unit">' + MAT_UNITS.map(u => '<option>' + u + '</option>').join('') + '</select></td>'
+    + '<td><input class="form-control form-control-sm" data-k="rate" type="number" min="0" step="0.01" placeholder="0"></td>'
+    + '<td><input class="form-control form-control-sm" data-k="wastage" type="number" min="0" max="100" step="0.5" placeholder="0"></td>'
+    + '<td><button type="button" class="btn btn-sm btn-link text-danger px-1" title="Remove" aria-label="Remove"><i class="bi bi-x-lg"></i></button></td>';
+  tr.querySelector('[data-k=name]').value = m.name || '';
+  tr.querySelector('[data-k=group]').value = m.group || '';
+  tr.querySelector('[data-k=unit]').value = m.unit || 'sheet';
+  tr.querySelector('[data-k=rate]').value = m.rate ?? '';
+  tr.querySelector('[data-k=wastage]').value = m.wastage || '';
+  tr.querySelector('button').addEventListener('click', () => { tr.remove(); document.getElementById('matForm').dispatchEvent(new Event('input')); });
+  document.getElementById('matRows').appendChild(tr);
+  document.getElementById('matEmpty').classList.add('d-none');
+  if (!m.name) tr.querySelector('[data-k=name]').focus();
+}
+({{ materials|tojson }}).forEach(addMat);
+document.getElementById('matForm').addEventListener('submit', () => {
+  const rows = [...document.querySelectorAll('#matRows tr')].map(tr => {
+    const v = k => tr.querySelector('[data-k=' + k + ']').value;
+    return { id: tr.dataset.id, name: v('name').trim(), group: v('group').trim(), unit: v('unit'), rate: v('rate'), wastage: v('wastage') };
+  }).filter(r => r.name && r.rate !== '');
+  document.getElementById('matField').value = JSON.stringify(rows);
+});
+</script>
+{% endblock %}

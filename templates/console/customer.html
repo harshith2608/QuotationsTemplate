@@ -166,6 +166,16 @@
     <button class="btn" type="submit" {% if not boq.costs.ready and not boq.costs.on %}disabled{% endif %}>
       {{ 'Turn "Your cost" off' if boq.costs.on else 'Turn "Your cost" on' }}</button>
   </form>
+  <div style="border-top:1px solid var(--line);padding-top:12px"><strong>Your cost from materials</strong> · <span class="badge {{ 'b-active' if boq.cost_sheet.on else 'b-other' }}">{{ 'on' if boq.cost_sheet.on else 'off' }}</span></div>
+  <p class="muted small" style="margin:0">Admin → Cost materials (their materials, hardware and labour with what each costs
+    them, per sheet, sqft, piece, day…) and a <strong>Your cost</strong> button on each saved quotation: they add the
+    materials for each item and for the whole quotation, and the quotation's profit uses them. Admins only; never printed
+    or shown to their customer. Turning it off hides both; what they entered stays.</p>
+  <form method="post" action="{{ url_for('console.customer_cost_sheet', slug=row.slug) }}" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="on" value="{{ '0' if boq.cost_sheet.on else '1' }}">
+    <button class="btn" type="submit">{{ 'Turn "Your cost from materials" off' if boq.cost_sheet.on else 'Turn "Your cost from materials" on' }}</button>
+  </form>
   <div style="border-top:1px solid var(--line);padding-top:12px"><strong>GST on quotations</strong> · <span class="badge {{ 'b-active' if boq.gst.on else 'b-other' }}">{{ ('on, ' ~ ('%g' % boq.gst.rate) ~ '%') if boq.gst.on else 'off' }}</span></div>
   <p class="muted small" style="margin:0">Quotations show their total, then GST at this rate, then the grand total with
     GST: on the quotation page, the PDF, the customer's link and WhatsApp. What the customer owes (balance, reminders)

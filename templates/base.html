@@ -99,6 +99,7 @@
                        ('admin.settings', 'sliders', 'Settings'), ('admin.notifications', 'bell', 'Notifications')] %}
 {% if ai_import_on %}{% set admin_links = admin_links[:1] + [('admin.ai_import', 'magic', 'Import a quotation')] + admin_links[1:] %}{% endif %}
 {% if workshop_on %}{% set admin_links = admin_links[:5] + [('workshop.settings', 'tools', 'Workshop')] + admin_links[5:] %}{% endif %}
+{% if cost_sheet_on %}{% set nl = namespace(out=[]) %}{% for l in admin_links %}{% set nl.out = nl.out + [l] %}{% if l[0] == 'admin.costs' %}{% set nl.out = nl.out + [('cost_sheet.materials', 'box-seam', 'Cost materials')] %}{% endif %}{% endfor %}{% set admin_links = nl.out %}{% endif %}
 {% if renew_in_app %}{% set admin_links = admin_links + [('plan.plan_page', 'credit-card-2-front', 'Plan & billing')] %}{% endif %}
 {% if companies_on %}{% set admin_links = admin_links + [('admin.companies', 'buildings', 'Other companies')] %}{% endif %}
 {% if refer_on %}{% set admin_links = admin_links + [('referrals.refer', 'people', 'Partner program')] %}{% endif %}

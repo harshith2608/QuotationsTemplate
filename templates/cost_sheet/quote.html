@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}Your cost – {{ project.customer_name }}{% endblock %}
+
+{% block head %}
+<style>
+  .yc-line { display:grid; grid-template-columns: minmax(9rem, 2fr) minmax(11rem, 2fr) 6.5rem 5rem 6.5rem 2rem; gap:6px; align-items:center; }
+  .yc-line + .yc-line { margin-top:6px; }
+  .yc-size { display:flex; gap:4px; align-items:center; }
+  .yc-size input { min-width:0; }
+  @media (max-width: 767px) { .yc-line { grid-template-columns: 1fr 1fr; } }
+  #ycSummary { position: sticky; top: 70px; z-index: 5; }
+</style>
+{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mt-3">
+  <ol class="breadcrumb small mb-2">
+    <li class="breadcrumb-item"><a href="{{ url_for('projects.list_projects') }}">Quotations</a></li>
+    <li class="breadcrumb-item"><a href="{{ url_for('projects.view_project', project_id=project.id) }}">{{ project.customer_name }}</a></li>
+    <li class="breadcrumb-item active">Your cost</li>
+  </ol>
+</nav>
+<div class="d-flex flex-wrap align-items-center justify-content-between mb-2 gap-2">
+  <h4 class="mb-0 fw-bold ki-page-title"><i class="bi bi-calculator me-2 text-primary"></i>Your cost: {{ project.customer_name }}</h4>
+  <a href="{{ url_for('cost_sheet.materials') }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-box-seam me-1"></i>Cost materials</a>
+</div>
+<p class="small text-muted"><i class="bi bi-eye-slash me-1"></i>Only admins see this. Add the materials (and labour) that
+  go into each item, and those for the whole quotation (transport, adhesive, carpenter days…). An item with materials here
+  uses them in the profit; the others keep their estimate from Costs &amp; profit.</p>
+
+{% if not materials %}
+<div class="alert alert-warning small">You have no cost materials yet. <a href="{{ url_for('cost_sheet.materials') }}">Add your materials and their costs</a> first, then pick them here.</div>
+{% endif %}
+
+<form method="POST" id="ycForm" data-unsaved>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="lines" id="ycField">
+
+  <div class="card shadow-sm border-0 mb-3" id="ycSummary">
+    <div class="card-body py-2">
+      <div class="row g-2 text-center align-items-center">
+        <div class="col-6 col-md-3"><div class="small text-muted">Price before GST</div><div class="fw-bold">&#8377;{{ selling|inr(0) }}</div></div>
+        <div class="col-6 col-md-3"><div class="small text-muted">Materials entered here</div><div class="fw-bold" id="ycTotal">&#8377;0</div></div>
+        <div class="col-12 col-md-6 d-flex gap-2 justify-content-md-end flex-wrap">
+          <button type="button" class="btn btn-outline-secondary btn-sm" onclick="useTodaysCosts()" title="Use the costs in Cost materials now for every line here"><i class="bi bi-arrow-repeat me-1"></i>Use today's costs</button>
+          <button type="submit" class="btn btn-primary ki-btn-primary btn-sm"><i class="bi bi-check-circle me-1"></i>Save</button>
+        </div>
+      </div>
+      <div class="small text-muted mt-1">{% if gst_removed %}GST is taken out of the quoted price. {% endif %}Save, then the quotation's <strong>Estimated profit</strong> uses these costs.</div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-0 mb-3">
+    <div class="card-header ki-card-header d-flex justify-content-between"><span><i class="bi bi-house me-2"></i>Whole quotation</span>
+      <span class="small" data-sum="whole">&#8377;0</span></div>
+    <div class="card-body">
+      <div class="small text-muted mb-2">Materials and costs that aren't for one item: transport, adhesive, screws, carpenter days, site supervision…</div>
+      <div data-lines="whole"></div>
+      <div class="mt-2" data-add="whole"></div>
+    </div>
+  </div>
+
+  {% set ns = namespace(room=None) %}
+  {% for it in items %}
+  {% if it.room != ns.room %}{% if ns.room is not none %}</div></div>{% endif %}{% set ns.room = it.room %}
+  <div class="card shadow-sm border-0 mb-3"><div class="card-header ki-card-header"><i class="bi bi-door-open me-2"></i>{{ it.room }}</div>
+    <div class="card-body">
+  {% endif %}
+      <div class="border rounded-2 p-2 mb-2">
+        <div class="d-flex flex-wrap justify-content-between gap-2 mb-1">
+          <div><strong>{{ it.name }}</strong> <span class="small text-muted">{{ it.size }}</span></div>
+          <div class="small text-nowrap">Quoted &#8377;{{ it.amount|inr(0) }} · <span class="text-muted">your cost</span> <strong data-sum="{{ it.key }}">—</strong></div>
+        </div>
+        <div data-lines="{{ it.key }}"></div>
+        <div class="mt-1" data-add="{{ it.key }}"></div>
+      </div>
+  {% if loop.last %}</div></div>{% endif %}
+  {% endfor %}
+
+  {% if orphans %}
+  <div class="card shadow-sm border-0 mb-3 border-warning">
+    <div class="card-header bg-warning-subtle"><i class="bi bi-exclamation-triangle me-2"></i>No longer on the quotation</div>
+    <div class="card-body">
+      <div class="small text-muted mb-2">These items were renamed or removed when the quotation was edited, so their materials
+        aren't counted. Add them to the item again above, then remove them here.</div>
+      {% for o in orphans %}<div class="small fw-semibold mt-2">{{ o.split('|')[0]|title }} · {{ o.split('|')[1]|title }}</div><div data-lines="{{ o }}"></div>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  <div class="text-end mb-4"><button type="submit" class="btn btn-primary ki-btn-primary"><i class="bi bi-check-circle me-1"></i>Save</button></div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const YC_MATERIALS = {{ materials|tojson }};
+const YC_AREA = {{ area_units|tojson }}, YC_LENGTH = {{ length_units|tojson }};
+let ycLines = {{ lines|tojson }};
+const ycMoney = v => '₹' + Math.round(v).toLocaleString('en-IN');
+const ycQty = l => YC_AREA[l.unit] && (l.l || l.w) ? (l.l || 0) * (l.w || 0) * (l.qty || 1)
+                 : YC_LENGTH[l.unit] && l.l ? l.l * (l.qty || 1) : (l.qty || 0);
+const ycCost = l => ycQty(l) * (l.rate || 0) * (1 + (l.wastage || 0) / 100);
+
+function ycPicker(target) {
+  const box = document.querySelector('[data-add="' + CSS.escape(target) + '"]');
+  if (!box || !YC_MATERIALS.length) return;
+  const groups = {};
+  YC_MATERIALS.forEach(m => (groups[m.group || 'Other'] = groups[m.group || 'Other'] || []).push(m));
+  const sel = document.createElement('select');
+  sel.className = 'form-select form-select-sm';
+  sel.style.maxWidth = '22rem';
+  sel.innerHTML = '<option value="">+ Add a material…</option>' + Object.entries(groups).map(([g, ms]) =>
+    '<optgroup label="' + g.replace(/"/g, '&quot;') + '">' + ms.map(m => '<option value="' + m.id + '"></option>').join('') + '</optgroup>').join('');
+  YC_MATERIALS.forEach(m => { const o = sel.querySelector('option[value="' + m.id + '"]'); o.textContent = m.name + ' · ₹' + m.rate + '/' + m.unit; });
+  sel.addEventListener('change', () => {
+    const m = YC_MATERIALS.find(x => x.id === sel.value);
+    sel.value = '';
+    if (!m) return;
+    ycLines.push({ target, mid: m.id, name: m.name, unit: m.unit, rate: m.rate, wastage: m.wastage || 0, qty: 0, l: 0, w: 0, note: '' });
+    ycRender(target, true);
+  });
+  box.appendChild(sel);
+}
+
+function ycRow(l) {
+  const row = document.createElement('div');
+  row.className = 'yc-line';
+  const num = (k, ph, w) => '<input type="number" min="0" step="any" class="form-control form-control-sm" data-k="' + k + '" placeholder="' + ph + '"' + (w ? ' style="max-width:' + w + '"' : '') + '>';
+  let size;
+  if (YC_AREA[l.unit]) size = '<div class="yc-size">' + num('l', 'L ' + YC_AREA[l.unit]) + '×' + num('w', 'W ' + YC_AREA[l.unit]) + '×' + num('qty', 'No\'s', '4rem') + '</div>';
+  else if (YC_LENGTH[l.unit]) size = '<div class="yc-size">' + num('l', 'Length ' + YC_LENGTH[l.unit]) + '×' + num('qty', 'No\'s', '4rem') + '</div>';
+  else size = '<div class="yc-size">' + num('qty', 'Quantity') + '<span class="small text-muted">' + l.unit + '</span></div>';
+  row.innerHTML = '<div class="small"><span class="fw-semibold" data-name></span></div>' + size
+    + '<div class="input-group input-group-sm"><span class="input-group-text">₹</span>' + num('rate', 'cost') + '</div>'
+    + '<div class="input-group input-group-sm">' + num('wastage', '0') + '<span class="input-group-text">%</span></div>'
+    + '<div class="small fw-semibold text-end" data-cost></div>'
+    + '<button type="button" class="btn btn-sm btn-link text-danger px-1" title="Remove" aria-label="Remove"><i class="bi bi-x-lg"></i></button>';
+  row.querySelector('[data-name]').textContent = l.name;
+  row.querySelectorAll('input[data-k]').forEach(inp => {
+    const k = inp.dataset.k;
+    inp.value = l[k] || (k === 'rate' ? l.rate : '');
+    inp.addEventListener('input', () => { l[k] = parseFloat(inp.value) || 0; ycSums(); });
+  });
+  row.querySelector('button').addEventListener('click', () => { ycLines = ycLines.filter(x => x !== l); row.remove(); ycSums(); });
+  row.dataset.unit = l.unit;
+  row._line = l;
+  return row;
+}
+
+function ycRender(target, focusLast) {
+  const box = document.querySelector('[data-lines="' + CSS.escape(target) + '"]');
+  if (!box) return;
+  box.innerHTML = '';
+  ycLines.filter(l => l.target === target).forEach(l => box.appendChild(ycRow(l)));
+  if (focusLast && box.lastChild) box.lastChild.querySelector('input').focus();
+  ycSums();
+}
+
+function ycSums() {
+  const sums = {};
+  ycLines.forEach(l => { sums[l.target] = (sums[l.target] || 0) + ycCost(l); });
+  document.querySelectorAll('[data-lines] .yc-line').forEach(r => { r.querySelector('[data-cost]').textContent = ycMoney(ycCost(r._line)); });
+  document.querySelectorAll('[data-sum]').forEach(el => { const s = sums[el.dataset.sum]; el.textContent = s ? ycMoney(s) : (el.dataset.sum === 'whole' ? '₹0' : '—'); });
+  const counted = new Set([...document.querySelectorAll('[data-add]')].map(el => el.dataset.add));
+  document.getElementById('ycTotal').textContent = ycMoney(ycLines.filter(l => counted.has(l.target)).reduce((t, l) => t + ycCost(l), 0));
+  document.getElementById('ycField').value = JSON.stringify(ycLines);
+}
+
+function useTodaysCosts() {
+  let n = 0;
+  ycLines.forEach(l => { const m = YC_MATERIALS.find(x => x.id === l.mid);
+    if (m && (m.rate !== l.rate || (m.wastage || 0) !== (l.wastage || 0))) { l.rate = m.rate; l.wastage = m.wastage || 0; l.unit = m.unit; l.name = m.name; n++; } });
+  [...new Set(ycLines.map(l => l.target))].forEach(t => ycRender(t));
+  alert(n ? n + ' line' + (n === 1 ? '' : 's') + ' now use today\'s costs. Save to keep them.' : 'Every line already uses today\'s costs.');
+}
+
+document.querySelectorAll('[data-add]').forEach(el => ycPicker(el.dataset.add));
+[...new Set(['whole', ...ycLines.map(l => l.target)])].forEach(t => ycRender(t));
+ycSums();
+document.getElementById('ycForm').addEventListener('submit', ycSums);
+</script>
+{% endblock %}

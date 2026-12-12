@@ -532,6 +532,7 @@ def boq_status(slug):
         from . import item_costs
         return dict(boq.console_status(), photos=item_images.console_status(), gst=quote_gst.console_status(),
                     show_rate=layout.show_rate(), cover=presentation.console_status(), costs=item_costs.console_status(),
+                    cost_sheet=__import__('app.cost_sheet', fromlist=['console_status']).console_status(),
                     profiles=__import__('app.profiles', fromlist=['console_status']).console_status(),
                     pdf_choices=__import__('app.pdf_choices', fromlist=['enabled']).enabled(),
                     approvals=__import__('app.approvals', fromlist=['enabled']).enabled(),
@@ -587,6 +588,14 @@ def set_quote_gst(slug, on, rate):
             quote_gst.set_gst(on, rate)
         except ValueError as exc:
             raise CustomerError(str(exc))
+        db.session.commit()
+
+
+def set_cost_sheet(slug, on):
+    """Your cost from materials (Admin → Cost materials, and Your cost on each quotation) on or off."""
+    from . import cost_sheet
+    with open_customer(slug):
+        cost_sheet.set_enabled(on)
         db.session.commit()
 
 

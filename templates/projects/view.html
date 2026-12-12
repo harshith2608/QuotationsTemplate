@@ -60,6 +60,12 @@
       <i class="bi bi-scissors me-1"></i>Cut list
     </a>
     {% endif %}
+    {% if cost_sheet_on and current_user.is_admin and project.status != 'draft' %}
+    <a href="{{ url_for('cost_sheet.quote', project_id=project.id) }}" class="btn btn-outline-secondary btn-sm fw-semibold"
+       title="What this job really costs you: the materials for each item and for the whole quotation (only admins see this)">
+      <i class="bi bi-calculator me-1"></i>Your cost
+    </a>
+    {% endif %}
     {% if material_list_on and project.status != 'draft' %}
     <a href="{{ url_for('materials_list.select' if can_edit else 'materials_list.view', project_id=project.id) }}" class="btn btn-outline-secondary btn-sm fw-semibold"
        title="Tick the materials for this job (what it needs is ticked already) and get the list to copy or send on WhatsApp">
@@ -1166,6 +1172,10 @@
     {% if pr.cut_list %}
     <div class="small text-muted mt-1"><i class="bi bi-scissors me-1"></i>{{ pr.cut_list }} designed item{{ '' if pr.cut_list == 1 else 's' }}
       use{{ 's' if pr.cut_list == 1 }} {{ 'its' if pr.cut_list == 1 else 'their' }} cut list: boards, laminate, hardware, other costs and labour (Admin → Workshop).</div>
+    {% endif %}
+    {% if pr.sheet_items or pr.sheet_whole %}
+    <div class="small text-muted mt-1"><i class="bi bi-calculator me-1"></i>{% if pr.sheet_items %}{{ pr.sheet_items }} item{{ '' if pr.sheet_items == 1 else 's' }} use{{ 's' if pr.sheet_items == 1 }} the materials in Your cost{% endif %}{% if pr.sheet_whole %}{{ ', plus' if pr.sheet_items }} &#8377;{{ pr.sheet_whole|inr(0) }} for the whole quotation{% endif %}.
+      {% if cost_sheet_on %}<a href="{{ url_for('cost_sheet.quote', project_id=project.id) }}">Open Your cost</a>{% endif %}</div>
     {% endif %}
     {% if pr.own %}
     <div class="small text-muted mt-1"><i class="bi bi-pencil me-1"></i>{{ pr.own }} item{{ '' if pr.own == 1 else 's' }} use{{ 's' if pr.own == 1 }} the cost typed on the quotation; the rest use Costs &amp; profit.</div>

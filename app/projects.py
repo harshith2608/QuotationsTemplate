@@ -993,6 +993,7 @@ def view_project(project_id):
                            can_change_stage=_can_change_stage(project),
                            can_edit=__import__('app.access', fromlist=['can_edit']).can_edit(project, current_user),
                            material_list_on=__import__('app.material_list', fromlist=['available']).available(),
+                           cost_sheet_on=__import__('app.cost_sheet', fromlist=['enabled']).enabled(),
                            cut_list_on=__import__('app.workshop', fromlist=['available']).available(),
                            ai_check_on=__import__('app.ai_tools', fromlist=['available']).available('check'),
                            company=_company_picker(project), pdf_pick=_pdf_pick(project),
@@ -1289,6 +1290,7 @@ def delete_project(project_id):
     __import__('app.pdf_choices', fromlist=['forget']).forget(project_id)
     __import__('app.photo_pages', fromlist=['forget']).forget(project_id)
     __import__('app.extra_charges', fromlist=['forget']).forget(project_id)
+    __import__('app.cost_sheet', fromlist=['forget']).forget(project_id)
     __import__('app.boms', fromlist=['forget_project']).forget_project(project_id)
     __import__('app.expenses', fromlist=['delete_for']).delete_for(project_id)
     db.session.delete(project)

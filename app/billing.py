@@ -883,14 +883,21 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
         designed = cutlist.line_costs(rooms)          # designed lines (Workshop plan): their cut list's cost
     except Exception:
         designed = {}
-    if not costs and not own and not designed:
+    from . import cost_sheet
+    try:
+        sheet = cost_sheet.costs(project.id, rooms)   # Your cost from materials (per item, whole quotation)
+    except Exception:
+        sheet = {'items': {}, 'whole': 0.0, 'lines': 0}
+    if not costs and not own and not designed and not sheet['lines']:
         return None
     from . import plywood
     project_ply = plywood.project_plywood(project)
     total_cost, missing = 0.0, []
     for room in rooms:
         for i in room.item_list:
-            if i.own_cost is not None:                      # your cost typed on this line wins
+            if i.id in sheet['items']:                      # its materials (Your cost from materials) win
+                total_cost += sheet['items'][i.id]
+            elif i.own_cost is not None:                    # then your cost typed on this line
                 total_cost += (i.quantity or 0) * i.own_cost if i.is_fixed else i.area * i.own_cost
             elif i.id in designed:                          # then the cut list: material + other costs + labour
                 total_cost += designed[i.id]
@@ -911,6 +918,7 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
                     missing.append(f'{room.name}: {i.name} ({i.wood_type}{" – " + i.work_type if i.work_type else ""})')
                 else:
                     total_cost += i.area * c
+    total_cost += sheet['whole']                            # materials for the whole quotation
     if invoice is False:
         invoice = active_invoice(project)
     selling, gst_removed = revenue_before_gst(project, invoice, settings, gst_registered)
@@ -918,4 +926,4 @@ def profit(project, rooms=None, invoice=False, costs=None, settings=None, gst_re
     return {'selling': selling, 'quoted': project.final_total, 'gst_removed': gst_removed,
             'invoiced': invoice is not None, 'cost': round(total_cost, 2), 'profit': profit_,
             'margin': round(profit_ / selling * 100, 1) if selling else 0.0, 'missing': missing, 'own': own,
-            'cut_list': len(designed)}
+            'cut_list': len(designed), 'sheet_items': len(sheet['items']), 'sheet_whole': sheet['whole']}
