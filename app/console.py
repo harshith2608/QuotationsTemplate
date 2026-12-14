@@ -1296,8 +1296,10 @@ def features_page():
         auto_delete = {'on': False, 'due': []}
     telegram = {'token': bool(os.environ.get('TELEGRAM_BOT_TOKEN')), 'on': notify.enabled(),
                 'console': bool(os.environ.get('CONSOLE_URL'))}
+    from . import mailer, request_email
+    request_mail = dict(request_email.settings(), mail_ready=mailer.enabled(), operator=mailer.operator())
     return render_template('console/features.html', ai=ai, mat_on=mat_on, ws_on=ws_on, helpers=helpers, kinds=kinds, telegram=telegram,
-                           self_serve=self_serve, auto_delete=auto_delete,
+                           self_serve=self_serve, auto_delete=auto_delete, request_mail=request_mail,
                            call_hours=call_hours, call_days=callbook.DAYS, call_next=call_next, call_blocks=call_blocks,
                            today_ist=(datetime.utcnow() + callbook.IST).date().isoformat(),
                            allowance={k: ai_tools.allowance(k) for k in ai_tools.ALLOWANCE},
@@ -1416,6 +1418,56 @@ def business_kinds():
     flash(f'Saved: {len(on)} kinds of business offered (the guided setup within a minute, the website now).' + note,
           'ok' if not note else 'error')
     return redirect(url_for('console.features_page') + '#kinds')
+
+
+@console_bp.route('/features/request-email', methods=['POST'])
+@login_required
+def request_email_save():
+    """Email to new requests (app/request_email.py): on/off and its words. Saved here and copied to the website."""
+    import json
+    from . import platform_switch, request_email
+    cfg = request_email.clean({'on': request.form.get('on') == '1', 'subject': request.form.get('subject'),
+                               'heading': request.form.get('heading'), 'body': request.form.get('body')})
+    value = json.dumps(cfg)
+    platform_switch.set_value(request_email.KEY, value)
+    note = ''
+    website = _leads_engine_or_none()
+    if website is not None:                       # the website sends it, from its own copy
+        try:
+            with website.begin() as conn:
+                conn.execute(text('DELETE FROM app_settings WHERE key = :k'), {'k': request_email.KEY})
+                conn.execute(text('INSERT INTO app_settings (key, value) VALUES (:k, :v)'), {'k': request_email.KEY, 'v': value})
+        except Exception:
+            note = ' The website could not be updated: save again.'
+    else:
+        note = ' The website isn\'t connected (LEADS_DATABASE_URL), so it still sends the words it had.'
+    audit('request_email', None, 'on' if cfg['on'] else 'off')
+    flash(('Saved: new requests get this email.' if cfg['on'] else 'Saved: the email to new requests is off.') + note,
+          'ok' if not note else 'error')
+    return redirect(url_for('console.features_page') + '#request-email')
+
+
+@console_bp.route('/features/request-email/preview')
+@login_required
+def request_email_preview():
+    """The email as a new request sees it (the saved words, a sample name and company)."""
+    from . import request_email
+    _subject, _text, page = request_email.compose(request_email.settings(), 'Meera Shah', 'Shah Interiors')
+    return page
+
+
+@console_bp.route('/features/request-email/test', methods=['POST'])
+@login_required
+def request_email_test():
+    """Send the saved email to our own mailbox, to see it in a real mail app."""
+    from . import mailer, request_email
+    cfg = dict(request_email.settings(), on=True)
+    subject, text_, page = request_email.compose(cfg, 'Meera Shah', 'Shah Interiors')
+    ok = mailer.enabled() and mailer.send(mailer.operator(), '[Test] ' + subject, text_, html=page)
+    flash(f'Test sent to {mailer.mask(mailer.operator())}.' if ok else
+          'Could not send the test: email isn\'t set up here (PLATFORM_SMTP_…), or the mail server refused it.',
+          'ok' if ok else 'error')
+    return redirect(url_for('console.features_page') + '#request-email')
 
 
 @console_bp.route('/features/self-serve', methods=['POST'])

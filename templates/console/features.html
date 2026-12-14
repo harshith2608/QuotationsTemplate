@@ -130,6 +130,35 @@
   </form>
 </div>
 
+<h2 id="request-email">Email to new requests</h2>
+<div class="card">
+  <p class="small" style="margin-top:0">Each new free-trial request gets this email as soon as it comes in (to the address
+    they typed): thank you, and reply with a time for a demo. It goes when the website doesn't send a set-up link instead,
+    and never to someone buying a plan or a repeat request within a day. A designed email in the website's colours, with a
+    <em>Reply with a time</em> button; replies come to <span class="mono">{{ request_mail.operator }}</span>.
+    Use <span class="mono">{name}</span> for their first name and <span class="mono">{company}</span> for their company.
+    {% if not request_mail.mail_ready %}<br><span class="muted">Email isn't set up on the console (PLATFORM_SMTP_…): the test can't be sent from here.</span>{% endif %}
+    {% if not kinds.website %}<br><span class="muted">The website isn't connected (<span class="mono">LEADS_DATABASE_URL</span>), so saving can't reach it.</span>{% endif %}</p>
+  <form method="post" action="{{ url_for('console.request_email_save') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="small" style="display:block;margin-bottom:8px"><input type="checkbox" name="on" value="1" {{ 'checked' if request_mail.on }}>
+      Send this email to new requests</label>
+    <label class="small" for="rmSubject">Subject</label>
+    <input id="rmSubject" name="subject" maxlength="150" value="{{ request_mail.subject }}" style="width:100%;margin-bottom:8px">
+    <label class="small" for="rmHeading">Heading <span class="muted">(big line at the top; optional)</span></label>
+    <input id="rmHeading" name="heading" maxlength="120" value="{{ request_mail.heading }}" style="width:100%;margin-bottom:8px">
+    <label class="small" for="rmBody">Message <span class="muted">(a blank line starts a new paragraph)</span></label>
+    <textarea id="rmBody" name="body" rows="16" maxlength="5000" style="width:100%;margin-bottom:8px">{{ request_mail.body }}</textarea>
+    <button class="btn btn-sm btn-primary" type="submit">Save</button>
+    <a class="btn btn-sm" href="{{ url_for('console.request_email_preview') }}" target="_blank" rel="noopener">Preview (saved version)</a>
+  </form>
+  <form method="post" action="{{ url_for('console.request_email_test') }}" style="margin-top:8px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-sm" type="submit" {{ 'disabled' if not request_mail.mail_ready }}>Send me a test</button>
+    <span class="muted small">to {{ request_mail.operator }}, with a sample name</span>
+  </form>
+</div>
+
 <h2 id="kinds">Kinds of business</h2>
 <div class="card">
   <p class="small" style="margin-top:0">Which businesses can sign up: the choices on the website's trial form (and its
