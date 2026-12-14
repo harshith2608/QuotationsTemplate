@@ -186,6 +186,16 @@ ok('Features: "Delete ended trials" off, lists who is past their date', 'id="aut
    and 'Switch on: delete them automatically' in f)
 with app.app_context():
     ok('switched off: the daily job deletes nothing', delete_ended_trials() == {} and ops.schema_of('kumar-wood'))
+ok('Features: "Email to new requests" with the default words', 'id="request-email"' in f
+   and 'Thank you for your interest in QuoteRoom' in f and '{name}' in f)
+owner.post('/features/request-email', data={'on': '1', 'subject': 'Hi {name}, thanks from QuoteRoom', 'heading': 'Welcome',
+                                            'body': 'Dear {name} of {company}, reply with a time for a demo.'})
+pv = owner.get('/features/request-email/preview').text
+ok('…saved, and the preview shows it designed (sample name and company)', 'Dear Meera of Shah Interiors' in pv
+   and '#1f4d3f' in pv and 'Welcome' in pv and 'Hi Meera, thanks from QuoteRoom' in pv
+   and 'Hi {name}, thanks from QuoteRoom' in owner.get('/features').text)
+ok('…a team member can\'t change it', mem.post('/features/request-email', data={'on': '0'}).status_code == 302
+   and 'Hi {name}, thanks from QuoteRoom' in owner.get('/features').text)
 ok('a team member can\'t switch it on', mem.post('/features/auto-delete', data={'on': '1'}).status_code == 302
    and 'Switch on: delete them automatically' in owner.get('/features').text)
 owner.post('/features/auto-delete', data={'on': '1'})

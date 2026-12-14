@@ -478,6 +478,10 @@ def _after_request(lead_id, data, plan, setup, alert=True):
         if setup and mailer.enabled() and data.get('email'):     # the same link by email, to find it later
             if signup.email_setup_link(data['email'], data.get('name'), data.get('company_name'), setup, lead_id=lead_id):
                 return mailer.mask(data['email'])
+        elif not plan and alert and data.get('email'):         # we call them: thanks, and reply with a time for a demo
+            from . import request_email                         # (once per request: not on a repeat within a day)
+            if request_email.send(data['email'], data.get('name'), data.get('company_name')):
+                return mailer.mask(data['email'])
         return None
 
     # Side by side: the alert (a plain call to Telegram) on its own thread while the email goes out here (the email
@@ -546,7 +550,7 @@ def trial_request():
             return jsonify({'ok': False, 'errors': errors}), 400
         return render_template('marketing/free_trial.html', standalone_trial=True, errors=errors, form=request.form, **ctx), 400
 
-    lead_id = None
+    lead_id, dup = None, None
     if not bot:
         ip_hash = _ip_hash()
         now = datetime.utcnow()
@@ -585,7 +589,8 @@ def trial_request():
     setup = signup.setup_url(lead_id) if lead_id and not plan and signup.website_offers(data['business_type']) else None
     # The Telegram alert and the set-up email take a few seconds (they wait for Telegram and the mail server): the
     # page's script asks for them separately (/trial-request/after) while it moves on, so the next page comes at once
-    after = signup.make_token(lead_id) if lead_id and wants_json and (setup or plan) and lead_has('email') else None
+    after = signup.make_token(lead_id) if lead_id and wants_json and lead_has('email') and (
+        setup or plan or (not dup and data.get('email'))) else None
     emailed = None
     if lead_id and not after:
         emailed = _after_request(lead_id, data, plan, setup, alert=not dup)

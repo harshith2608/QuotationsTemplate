@@ -189,6 +189,49 @@ r = c5.post('/trial-request', data=dict(good, phone='9811100048', email='x@kiran
             environ_base={'REMOTE_ADDR': '10.9.0.5'})
 ok('…and without JavaScript: straight on to set up, the email copy sent too', r.status_code == 302
    and '/start?t=' in r.headers['Location'] and len(glob.glob(box + '/*.eml')) == 2)
+# Self-serve off (we call them): a thank-you email asking for a time for a demo (app/request_email.py), sent by the
+# page's follow-up call so the form isn't kept waiting; words from the console (the website's copy)
+from app import request_email as _rm
+import json as _json
+with app.app_context():
+    _AS.set(_su.SELF_SERVE_KEY, '0'); db.session.commit()
+before = len(glob.glob(box + '/*.eml'))
+r = c5.post('/trial-request', data=dict(good, name='Meera Shah', phone='9811100070', company_name='Shah Studio',
+                                        email='meera@shahstudio.example'), headers=J, environ_base={'REMOTE_ADDR': '10.9.1.1'})
+d = r.get_json()
+ok('self-serve off: no set-up link; the email goes with the page\'s follow-up call (or with the request)', d['ok']
+   and not d.get('setup_url') and (bool(d.get('after')) == (len(glob.glob(box + '/*.eml')) == before)))
+if d.get('after'):
+    c5.post('/trial-request/after', data={'t': d['after']})
+    c5.post('/trial-request/after', data={'t': d['after']})      # twice: sent once
+new = sorted(glob.glob(box + '/*.eml'))[before:]
+m = _email.message_from_bytes(open(new[-1], 'rb').read(), policy=_policy.default) if new else None
+body = m.get_body(('plain',)).get_content() if m else ''
+page = m.get_body(('html',)).get_content() if m else ''
+ok('…the thank-you email: to them, once, their first name and company, asking for a time for a Google Meet', len(new) == 1
+   and m['To'] == 'meera@shahstudio.example' and m['Subject'] == 'Thank you for your interest in QuoteRoom'
+   and 'Hi Meera,' in body and 'Shah Studio' in body and 'Google Meet' in body and m['Bcc'] == 'hello@quote-room.co.in')
+ok('…designed: the website\'s pine header, the yellow line, a "Reply with a time" button that opens a reply',
+   '#1f4d3f' in page and '#f2b705' in page and 'Reply with a time' in page and 'mailto:hello@quote-room.co.in' in page
+   and 'Hi Meera,' in page)
+with app.app_context():
+    _AS.set(_rm.KEY, _json.dumps({'on': True, 'subject': 'Hello {name} from QuoteRoom', 'heading': '',
+                                  'body': 'Dear {name}, thanks for {company}. Reply with a time.'})); db.session.commit()
+r = c5.post('/trial-request', data=dict(good, name='Arjun Rao', phone='9811100071', company_name='Rao Homes',
+                                        email='arjun@raohomes.example'), environ_base={'REMOTE_ADDR': '10.9.1.2'})
+new = sorted(glob.glob(box + '/*.eml'))[before + 1:]
+m = _email.message_from_bytes(open(new[-1], 'rb').read(), policy=_policy.default) if new else None
+ok('the console\'s own words (and without JavaScript, sent with the request)', r.status_code == 200 and len(new) == 1
+   and m['Subject'] == 'Hello Arjun from QuoteRoom' and 'Dear Arjun, thanks for Rao Homes.' in m.get_body(('plain',)).get_content())
+with app.app_context():
+    _AS.set(_rm.KEY, _json.dumps({'on': False})); db.session.commit()
+n0 = len(glob.glob(box + '/*.eml'))
+c5.post('/trial-request', data=dict(good, phone='9811100072', email='off@off.example'), environ_base={'REMOTE_ADDR': '10.9.1.3'})
+ok('switched off in the console: no email', len(glob.glob(box + '/*.eml')) == n0)
+with app.app_context():
+    _AS.set(_rm.KEY, ''); _AS.set(_su.SELF_SERVE_KEY, '1'); db.session.commit()
+ok('the form\'s fields: cleaned, empty ones back to the defaults', _rm.clean({'subject': '  ', 'body': '', 'on': '1'})
+   == dict(_rm.DEFAULTS, heading=''))
 # Buying a plan on the website: the plan buttons open the same form, then straight on to set up and pay (any business,
 # and the link is shown, not emailed: Razorpay checks the payer)
 lp = c5.get('/').text
