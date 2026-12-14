@@ -13,6 +13,7 @@
     <div class="small">
       <a href="tel:+{{ l.phone }}">📞 +{{ l.phone }}</a>
       {% if l.city %}<span> · {{ l.city }}</span>{% endif %}
+      {% if l.call_time %}<span> · call them: <strong>{{ l.call_time }}</strong></span>{% endif %}
       {% if l.email %}<span> · <a href="mailto:{{ l.email }}">{{ l.email }}</a></span>{% endif %}
       {% if l.source and not console_member %}<span class="muted"> · {{ l.source }}</span>{% endif %}
       {% if l.next_on and l.view == 'open' %}<span> · next call <strong {% if l.next_on <= today %}style="color:var(--bad)"{% endif %}>{{ l.next_on.strftime('%d %b') }}</strong></span>{% endif %}

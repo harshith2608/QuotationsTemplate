@@ -387,7 +387,7 @@ def load_leads(limit=100):
             else BUSINESS_TYPES.get(r['business_type'], r['business_type'])
         link = links.get(r['id'])
         r['link_status'], r['link_slug'] = (link.status, link.slug) if link else (None, None)
-        for later in ('company_name', 'city', 'email'):   # columns added by later database updates
+        for later in ('company_name', 'city', 'email', 'call_time'):   # columns added by later database updates
             r.setdefault(later, None)
         r['suggested_slug'] = suggest_slug(r['company_name'] or r['business_other'] or r['name'])
     return rows
@@ -3597,7 +3597,7 @@ def load_lead(lead_id):
     if not row:
         return None
     lead = dict(row)
-    for later in ('company_name', 'city', 'email'):
+    for later in ('company_name', 'city', 'email', 'call_time'):
         lead.setdefault(later, None)
     return lead
 

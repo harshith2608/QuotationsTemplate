@@ -53,6 +53,21 @@
            {% if errors.business_other %}aria-invalid="true"{% endif %}>
     <p class="field-error" data-error-for="business_other" {% if not errors.business_other %}hidden{% endif %}>{{ errors.business_other }}</p>
   </div>
+  {% if call_back %}
+  {# When suits them for our call: a day, and morning / afternoon / evening (not an exact time) #}
+  <fieldset class="field" data-call-time>
+    <legend>When can we call you?</legend>
+    <input id="{{ prefix }}CallDay" name="call_day" type="date" class="call-day" required aria-label="Day for our call"
+           value="{{ form.get('call_day', '') }}" {% if errors.call_day %}aria-invalid="true"{% endif %}>
+    <div class="chips" style="margin-top:8px">
+      {% for value, label in [('morning', 'Morning'), ('afternoon', 'Afternoon'), ('evening', 'Evening')] %}
+      <label class="chip"><input type="radio" name="call_part" value="{{ value }}" required
+             {% if form.get('call_part') == value %}checked{% endif %}><span>{{ label }}</span></label>
+      {% endfor %}
+    </div>
+    <p class="field-error" data-error-for="call_day" {% if not errors.call_day %}hidden{% endif %}>{{ errors.call_day }}</p>
+  </fieldset>
+  {% endif %}
   {% if refer and refer.on %}
   <div class="field">
     <label for="{{ prefix }}Ref">Partner code <span class="muted">(optional)</span></label>

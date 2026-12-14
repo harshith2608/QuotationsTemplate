@@ -325,7 +325,7 @@ footer nav { display: flex; gap: 1.2rem; }
 .trial-form label, .trial-form legend { font-weight: 600; font-size: .92rem; padding: 0; }
 .trial-form legend { margin-bottom: 6px; }
 .trial-form .optional { font-weight: 400; color: var(--muted); }
-.trial-form input[type=text], .trial-form input[type=tel], .trial-form input[type=email] {
+.trial-form input[type=text], .trial-form input[type=tel], .trial-form input[type=email], .trial-form input[type=date] {
   width: 100%; font: 400 1rem var(--body); color: var(--ink); background: var(--paper);
   border: 1.5px solid var(--line); border-radius: 10px; padding: .75rem .85rem; min-height: 48px; }
 .trial-form input:focus { outline: none; border-color: var(--pine); box-shadow: 0 0 0 3px var(--pine-soft); }
@@ -514,6 +514,12 @@ footer nav { display: flex; gap: 1.2rem; }
         setPlan(b.dataset.pickPlan, b.dataset.planTitle); plans.close();
       }));
     }
+    if (form.call_day) {                  // the call's day: from today, up to 30 days ahead (in their own time)
+      const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      const now = new Date();
+      form.call_day.min = iso(now);
+      form.call_day.max = iso(new Date(now.getTime() + 30 * 86400000));
+    }
     if (form.ref_code && !form.ref_code.value && params.get('ref')) form.ref_code.value = params.get('ref').slice(0, 12).toUpperCase();
 
     function clearError(name) {
@@ -525,6 +531,7 @@ footer nav { display: flex; gap: 1.2rem; }
     form.addEventListener('input', e => { if (e.target.name) clearError(e.target.name); });
     form.addEventListener('change', e => {
       if (e.target.name) clearError(e.target.name);
+      if (e.target.name === 'call_part') clearError('call_day');
       if (e.target.name === 'business_type') {
         other.hidden = e.target.value !== 'other';
         if (!other.hidden) other.querySelector('input').focus();

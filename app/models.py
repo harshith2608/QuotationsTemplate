@@ -703,6 +703,7 @@ class Lead(db.Model):
     company_name  = db.deferred(db.Column(EncryptedText, nullable=True))
     city          = db.deferred(db.Column(EncryptedText, nullable=True))   # added later: read only once present
     email         = db.deferred(db.Column(EncryptedText, nullable=True))   # optional on the form
+    call_time     = db.deferred(db.Column(EncryptedText, nullable=True))   # "Tue 16 Dec, evening" (Connect with us)
     source        = db.Column(db.String(200), nullable=True)       # utm_source / utm_campaign, page
     ip_hash       = db.Column(db.String(64), nullable=True, index=True)  # for rate limiting only
 

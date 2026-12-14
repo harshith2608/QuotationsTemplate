@@ -41,6 +41,7 @@
       </div>
       <div class="small"><a href="https://wa.me/{{ l.phone }}" target="_blank" rel="noopener">+{{ l.phone }}</a>
         {% if l.city %}<span> · {{ l.city }}</span>{% endif %}
+        {% if l.call_time %}<span> · call them: <strong>{{ l.call_time }}</strong></span>{% endif %}
         {% if l.email %}<span> · <a href="mailto:{{ l.email }}">{{ l.email }}</a></span>{% endif %}
         {% if l.source %}<span class="muted"> · {{ l.source }}</span>{% endif %}</div>
       {% set es = email_seen.get(l.id, {}) %}
