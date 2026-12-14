@@ -17,6 +17,8 @@ ok('a line ending with a button\'s link keeps its words, the link becomes the bu
    and '>Choose a plan<' in h and '>Pay now<' in h)
 ok('other links stay links in the text; the footer has the website and WhatsApp', 'href="https://docs.example"' in h
    and 'quote-room.co.in' in h and 'wa.me/916301598072' in h)
+ok('no page title (some mail apps show it as a line above the email); the tagline', '<title>' not in h
+   and 'Quotating made simpler' in h)
 ok('text is escaped', '&lt;b&gt;' in email_design.page('<b>hi</b>'))
 tracked = []
 h2 = email_design.page('Open:\nhttps://k.example', href=lambda u: (tracked.append(u), f'https://c/e/c/t/{len(tracked)-1}')[1],

@@ -21,7 +21,7 @@ import re
 PINE, PINE_SOFT, TAPE, PAPER, INK, MUTED, LINE = '#1f4d3f', '#e3ece7', '#f2b705', '#f5f6f2', '#16231f', '#56655f', '#d8ddd7'
 URL_RE = re.compile(r'https?://[^\s<>"\')\]]+')
 _DETAIL_RE = re.compile(r'^([A-Z][A-Za-z ]{1,24}):\s+(\S.*)$')
-TAGLINE = 'Quotations for interior businesses, made simple'
+TAGLINE = 'Quotating made simpler'
 
 
 def website():
@@ -129,7 +129,7 @@ def page(body, subject='', heading=None, buttons=None, href=None, pixel='', extr
     note_row = f'<div style="margin-top:4px">{_e(note)}</div>' if note else ''
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{_e(subject)}</title></head>
+</head>
 <body style="margin:0;padding:0;background:{PAPER}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{PAPER}">
 <tr><td align="center" style="padding:24px 12px">
