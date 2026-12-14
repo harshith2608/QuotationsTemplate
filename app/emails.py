@@ -11,7 +11,6 @@ Kept in the console's database: public.console_emails, one row per email. The we
 rows, so its set-up email carries a token signed with SIGNUP_SECRET (open_token): the console checks it and adds the
 row on the first open or click.
 """
-import html as html_lib
 import json
 import re
 import secrets
@@ -65,28 +64,20 @@ def _now():
 
 # ── Building the email ───────────────────────────────────────────────────────
 
-def to_html(body, base, token, links):
-    """The text as simple HTML: paragraphs, links through the console (base/e/c/token/n), the open image."""
-    out = []
+def to_html(body, base, token, links, subject='', buttons=None):
+    """The text as the designed email (app/email_design.py): links through the console (base/e/c/token/n), the open
+    image. buttons: {url: label} for the links shown as buttons."""
+    from . import email_design
 
-    def link(m):
-        url = m.group(0).rstrip('.,;:!?')
-        tail = m.group(0)[len(url):]
-        links.append(url)
-        href = f'{base}/e/c/{token}/{len(links) - 1}' if base else url
-        return (f'<a href="{html_lib.escape(href)}">{html_lib.escape(url)}</a>{html_lib.escape(tail)}')
+    def href(url):
+        if not base:
+            return url
+        if url not in links:
+            links.append(url)
+        return f'{base}/e/c/{token}/{links.index(url)}'
 
-    for para in re.split(r'\n\s*\n', body.strip()):
-        parts, last = [], 0
-        for m in URL_RE.finditer(para):
-            parts.append(html_lib.escape(para[last:m.start()]))
-            parts.append(link(m))
-            last = m.end()
-        parts.append(html_lib.escape(para[last:]))
-        out.append('<p>' + ''.join(parts).replace('\n', '<br>') + '</p>')
-    pixel = f'<img src="{base}/e/o/{token}.gif" width="1" height="1" alt="" style="display:block;border:0">' if base else ''
-    return ('<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f2937">'
-            + ''.join(out) + pixel + '</div>')
+    pixel = f'{base}/e/o/{token}.gif' if base else ''
+    return email_design.page(body, subject, buttons=buttons, href=href, pixel=pixel)
 
 
 def base_url():
@@ -103,15 +94,16 @@ def base_url():
     return (os.environ.get('SIGNUP_URL') or '').strip().rstrip('/')
 
 
-def send(to, subject, body, kind='console', slug=None, lead_id=None, bcc=True):
-    """Send an email (text + HTML) and keep a row to see if it's opened. True if sent."""
+def send(to, subject, body, kind='console', slug=None, lead_id=None, bcc=True, buttons=None, attachments=()):
+    """Send an email (text + the designed HTML) and keep a row to see if it's opened. True if sent.
+    buttons: {url: label} for links shown as buttons (app/email_design.py)."""
     from . import mailer
     ensure_tables()
     token = secrets.token_urlsafe(18)
     base = base_url()
     links = []
-    page = to_html(body, base, token, links)
-    ok = mailer.send(to, subject, body, html=page, bcc=mailer.sender() if bcc else None)
+    page = to_html(body, base, token, links, subject=subject, buttons=buttons)
+    ok = mailer.send(to, subject, body, html=page, bcc=mailer.sender() if bcc else None, attachments=attachments)
     if ok:
         with db.engine.begin() as conn:
             conn.execute(text('INSERT INTO public.console_emails (token, kind, lead_id, slug, to_addr, subject, sent_at, links) '
@@ -138,15 +130,16 @@ def _lead_of(token):
     return int(m.group(1)) if hmac.compare_digest(m.group(2), signup._sign(f'open.{m.group(1)}')) else None
 
 
-def setup_html(body, lead_id):
-    """The website's set-up email as HTML, with the open image (links stay as they are: /start is the console)."""
-    from . import signup
+def setup_html(body, lead_id, url=None, subject=''):
+    """The website's set-up email as the designed HTML, with the open image (links stay as they are: /start is the
+    console). url: the set-up link, shown as a button."""
+    from . import email_design, signup
     base = signup._env('SIGNUP_URL').rstrip('/')
     if not base or not signup._env('SIGNUP_SECRET'):
         return None
-    page = to_html(body, '', '', [])
-    pixel = f'<img src="{base}/e/o/{open_token(lead_id)}.gif" width="1" height="1" alt="" style="display:block;border:0">'
-    return page[:-len('</div>')] + pixel + '</div>'
+    return email_design.page(body, subject, buttons={url: 'Set up my app'} if url else None,
+                             pixel=f'{base}/e/o/{open_token(lead_id)}.gif',
+                             note="You're getting this email because you asked for a QuoteRoom free trial.")
 
 
 def _setup_row(conn, token, lead_id):

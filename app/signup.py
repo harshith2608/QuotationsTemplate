@@ -123,5 +123,6 @@ Any questions? Just reply to this email or message us on WhatsApp.
 
 QuoteRoom
 """
-    html = emails.setup_html(body, lead_id) if lead_id else None
-    return mailer.send(email, 'Set up your QuoteRoom app', body, bcc=mailer.sender(), html=html)
+    subject = 'Set up your QuoteRoom app'
+    html = emails.setup_html(body, lead_id, url, subject) if lead_id else None
+    return mailer.send(email, subject, body, bcc=mailer.sender(), html=html)

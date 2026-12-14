@@ -230,9 +230,11 @@ def link_message(row):
 
 def email_link(row, to):
     from . import mailer
+    from . import email_design
     subject = _link_text(row)[0]
-    return mailer.send(to, subject, 'Hello,\n\n' + link_message(row).replace('Hi! ', '') + '\n\nQuoteRoom\n',
-                       bcc=mailer.sender())
+    body = 'Hello,\n\n' + link_message(row).replace('Hi! ', '') + '\n\nQuoteRoom\n'
+    return mailer.send(to, subject, body, bcc=mailer.sender(),
+                       html=email_design.page(body, subject, buttons={row['link_url']: 'Pay now'}))
 
 
 def verify_checkout(order_id, payment_id, signature):
@@ -881,7 +883,10 @@ def send_receipt(row, to=None):
             body = body.rstrip() + (f'\n\nThis plan renews every month by autopay. To cancel any time: open '
                                     f'{_app_link(row["slug"], "/plan")} and tap Cancel autopay (or cancel the mandate '
                                     'in your UPI app). Nothing more is charged after you cancel.\n')
-    return mailer.send(to, subject, body, bcc=mailer.sender(),
+    from . import email_design
+    page = email_design.page(body, subject, buttons={_app_link(row['slug']): 'Open your app',
+                                                     _app_link(row['slug'], '/plan'): 'Manage autopay'})
+    return mailer.send(to, subject, body, bcc=mailer.sender(), html=page,
                        attachments=[(f'QuoteRoom-receipt-{row["receipt_no"]}.pdf', receipt_pdf(row).read(), 'application/pdf')])
 
 
@@ -971,7 +976,9 @@ def send_reminders():
             from . import pricing, texts
             subject, body = texts.render(f'remind_{kind}', plan_link=_app_link(slug, '/plan'), **pricing.fields(),
                                          **words)
-            mailer.send(email, subject, body)
+            from . import email_design
+            mailer.send(email, subject, body, html=email_design.page(
+                body, subject, buttons={_app_link(slug, '/plan'): 'Choose a plan'}))
             out[slug] = kind
         except Exception as exc:                           # one business's problem mustn't stop the others
             out[slug] = f'failed: {exc}'

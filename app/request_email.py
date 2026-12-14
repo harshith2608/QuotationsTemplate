@@ -11,9 +11,7 @@ Each email goes as plain text plus a designed HTML copy of the same words (the w
 a "Reply with a time" button that opens a reply, the website and WhatsApp in the footer). Replies go to the sending
 mailbox (hello@…), and a hidden copy goes there too (app/mailer.py).
 """
-import html as html_lib
 import json
-import os
 import re
 from urllib.parse import quote
 
@@ -40,8 +38,6 @@ Warm regards,
 Team QuoteRoom""",
 }
 
-# The website's colours (templates/marketing/_base.html): pine, its soft tint, the yellow tape, paper, ink
-PINE, PINE_SOFT, TAPE, PAPER, INK, MUTED, LINE = '#1f4d3f', '#e3ece7', '#f2b705', '#f5f6f2', '#16231f', '#56655f', '#d8ddd7'
 
 
 def _clip(v, n):
@@ -96,74 +92,22 @@ def _website():
     return 'https://quote-room.co.in'
 
 
-def _whatsapp():
-    digits = re.sub(r'\D', '', os.environ.get('MARKETING_WHATSAPP') or '')
-    return digits if len(digits) >= 10 and not digits.endswith('9999999999') else ''
-
-
 def compose(cfg, name, company):
-    """(subject, text, html) for this request."""
-    from . import mailer
+    """(subject, text, html) for this request (the designed look: app/email_design.py)."""
+    from . import email_design, mailer
     subject = _fill(cfg['subject'], name, company)
     body = _fill(cfg['body'], name, company)
     heading = _fill(cfg.get('heading') or '', name, company)
-    site, wa = _website(), _whatsapp()
+    site, wa = _website(), email_design.whatsapp()
     footer_text = '\n'.join(filter(None, ['', '—', site.replace('https://', ''),
                                           f'WhatsApp: +{wa[:2]} {wa[2:]}' if wa else '']))
     text = body.rstrip() + '\n' + footer_text + '\n'
-    return subject, text, _html(subject, heading, body, site, wa, mailer.sender())
-
-
-def _paras(body):
-    out = []
-    url_re = re.compile(r'https?://[^\s<>"\')\]]+')
-    for para in re.split(r'\n\s*\n', body.strip()):
-        parts, last = [], 0
-        for m in url_re.finditer(para):
-            url = m.group(0).rstrip('.,;:!?')
-            parts.append(html_lib.escape(para[last:m.start()]))
-            parts.append(f'<a href="{html_lib.escape(url)}" style="color:{PINE};font-weight:bold">{html_lib.escape(url)}</a>')
-            last = m.start() + len(url)
-        parts.append(html_lib.escape(para[last:]))
-        out.append(f'<p style="margin:0 0 16px 0">{"".join(parts).replace(chr(10), "<br>")}</p>')
-    return ''.join(out)
-
-
-def _html(subject, heading, body, site, wa, reply_to):
-    e = html_lib.escape
-    reply = f'mailto:{reply_to}?subject={quote("Re: " + subject)}&body={quote("My convenient time for the demo: ")}'
-    wa_line = (f' &nbsp;·&nbsp; <a href="https://wa.me/{wa}" style="color:{PINE};text-decoration:none">WhatsApp '
-               f'+{wa[:2]} {e(wa[2:])}</a>') if wa else ''
-    head = (f'<tr><td style="padding:0 32px 8px 32px;font-size:22px;line-height:1.3;font-weight:bold;color:{INK}">'
-            f'{e(heading)}</td></tr>') if heading else ''
-    return f"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{e(subject)}</title></head>
-<body style="margin:0;padding:0;background:{PAPER}">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{PAPER}">
-<tr><td align="center" style="padding:24px 12px">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-         style="max-width:600px;background:#ffffff;border:1px solid {LINE};border-radius:12px;overflow:hidden;font-family:Arial,Helvetica,sans-serif">
-    <tr><td style="background:{PINE};padding:26px 32px">
-      <span style="font-size:24px;font-weight:bold;color:#ffffff;letter-spacing:.3px">Quote<span style="color:{TAPE}">Room</span></span>
-      <div style="font-size:13px;color:{PINE_SOFT};margin-top:4px">Quotations for interior businesses, made simple</div>
-    </td></tr>
-    <tr><td style="height:5px;background:{TAPE};font-size:0;line-height:0">&nbsp;</td></tr>
-    <tr><td style="height:28px;font-size:0;line-height:0">&nbsp;</td></tr>
-    {head}
-    <tr><td style="padding:8px 32px 4px 32px;font-size:15px;line-height:1.6;color:{INK}">{_paras(body)}</td></tr>
-    <tr><td style="padding:4px 32px 30px 32px">
-      <a href="{e(reply)}" style="display:inline-block;background:{PINE};color:#ffffff;text-decoration:none;font-weight:bold;
-         font-size:15px;padding:12px 22px;border-radius:8px">Reply with a time that suits you</a>
-    </td></tr>
-    <tr><td style="background:{PINE_SOFT};padding:16px 32px;font-size:13px;line-height:1.5;color:{MUTED}">
-      <a href="{e(site)}" style="color:{PINE};font-weight:bold;text-decoration:none">{e(site.replace('https://', ''))}</a>{wa_line}
-      <div style="margin-top:4px">You're getting this email because you asked for a QuoteRoom free trial.</div>
-    </td></tr>
-  </table>
-</td></tr>
-</table>
-</body></html>"""
+    reply = (f'mailto:{mailer.sender()}?subject={quote("Re: " + subject)}'
+             f'&body={quote("My convenient time for the demo: ")}')
+    page = email_design.page(body, subject, heading=heading, site=site,
+                             extra=email_design.button(reply, 'Reply with a time that suits you'),
+                             note="You're getting this email because you asked for a QuoteRoom free trial.")
+    return subject, text, page
 
 
 def send(to, name, company):

@@ -356,3 +356,33 @@ def listing():
         out[grp].append({'key': key, 'label': label, 'channel': channel, 'subject': s, 'body': b, 'fields': fields,
                          'edited': key in o, 'default_subject': subject, 'default_body': body})
     return list(out.items())
+
+
+# Previewing an email (console → Messages → Preview email): example values for its placeholders, and which links show
+# as buttons (as the real emails do: app/email_design.py)
+_APP = 'https://kumar-wood.quote-room.co.in'
+SAMPLES = {'hello': 'Hello Ravi', 'name': 'Ravi', 'sender': 'Harshith', 'product': 'QuoteRoom', 'url': _APP,
+           'app': _APP, 'plan_link': _APP + '/plan', 'link': 'https://rzp.io/rzp/example', 'amount': '₹5,999',
+           'plan': '12-month plan', 'business': 'Kumar Woodcraft', 'username': 'ravi', 'receipt_no': 'QR-2026-0042',
+           'plan_start': '14 Dec 2026', 'plan_end': '13 Dec 2027', 'uses': '100', 'ends_on': '21 Dec 2026',
+           'delete_on': '20 Jan 2027', 'when': 'in 3 days', 'end': '17 Dec 2026', 'grace': '20 Dec 2026',
+           'delete': '16 Jan 2027', 'plan_line': 'Your free trial runs until 21 Dec 2026, with every feature.',
+           'after': "Once it's paid, your plan is active straight away: same address, same login, all your quotations."}
+BUTTONS = {_APP: 'Open your app', _APP + '/plan': 'Choose a plan', 'https://rzp.io/rzp/example': 'Pay now',
+           _APP + '/admin/settings': 'Open Settings', _APP + '/projects/new': 'Make a quotation'}
+
+
+def preview(key, subject=None, body=None):
+    """(subject, html) of this email with example values: the saved wording, or `subject` / `body` as typed."""
+    from . import email_design, pricing as _pricing
+    s, b = get(key)
+    values = dict(SAMPLES)
+    try:
+        values.update(_pricing.fields())
+    except Exception:
+        pass
+    subj = fill(subject if subject is not None else (s or ''), **values)
+    text_ = fill(body if body is not None else b, **values)
+    if key == 'pay_link':
+        text_ = 'Hello,\n\n' + text_.replace('Hi! ', '') + '\n\nQuoteRoom\n'
+    return subj, email_design.page(text_, subj, buttons=BUTTONS)

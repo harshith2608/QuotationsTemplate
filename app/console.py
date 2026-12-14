@@ -574,7 +574,8 @@ def _app_ready_email(lead, t, company, username, plan, lead_id):
                          else 'Your free trial has every feature.')
         subject, body = texts.render('app_ready', hello=f'Hello {first}' if first else 'Hello', business=company,
                                      url=app_login_url(t['slug'], username), username=username, plan_line=plan_line)
-        ok = emails.send(to, subject, body, kind='app_ready', slug=t['slug'], lead_id=lead_id)
+        ok = emails.send(to, subject, body, kind='app_ready', slug=t['slug'], lead_id=lead_id,
+                         buttons={app_login_url(t['slug'], username): 'Open your app'})
         if ok:
             audit('app_ready_email', t['slug'], mailer.mask(to))
         return ok
@@ -1952,6 +1953,20 @@ def messages_save(key):
     return redirect(url_for('console.messages_page') + f'#m-{key}')
 
 
+@console_bp.route('/messages/<key>/preview', methods=['GET', 'POST'])
+@login_required
+def messages_preview(key):
+    """An email as it's sent (the designed look), with example values: the saved wording, or what's typed (POST)."""
+    from . import texts
+    if key not in texts.TEXTS or texts.TEXTS[key][3] is None:
+        abort(404)
+    if request.method == 'POST':
+        _s, page = texts.preview(key, request.form.get('subject'), (request.form.get('body') or '').replace('\r', ''))
+    else:
+        _s, page = texts.preview(key)
+    return page
+
+
 @console_bp.route('/messages/<key>/reset', methods=['POST'])
 @login_required
 def messages_reset(key):
@@ -2049,7 +2064,8 @@ def email_compose():
             problem = 'Write a subject and a message.'
         if problem:
             flash(problem, 'error')
-        elif emails.send(to, subject, body, kind='console', slug=slug or None, lead_id=lead_id):
+        elif emails.send(to, subject, body, kind='console', slug=slug or None, lead_id=lead_id,
+                         buttons={t['url']: 'Open your app'} if t and t.get('url') else None):
             if t:
                 from . import followups
                 followups.log(slug, stage, 'email', subject)
