@@ -4,7 +4,7 @@
 <h1>Trials</h1>
 <p class="muted small">New trial addresses work automatically at <span class="mono">NAME.{{ base_domain or 'TENANT_BASE_DOMAIN' }}</span>.</p>
 
-<div class="card row" id="trialSearch" style="gap:10px;align-items:end;position:sticky;top:8px;z-index:5">
+<div class="card row" id="trialSearch" style="gap:10px;align-items:end;position:sticky;top:calc(var(--top-h, 64px) + 8px);z-index:4">
   <div class="grow"><label for="tsQ">Search trials and requests</label>
     <input id="tsQ" type="text" placeholder="Address, company, name or phone" autocomplete="off"></div>
   <div><label for="tsStatus">Show</label>
