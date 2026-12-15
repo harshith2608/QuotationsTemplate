@@ -45,7 +45,7 @@ tr:last-child td { border-bottom: 0; }
   </header>
   {% if items %}
   <table>
-    <thead><tr><th>Received</th><th>Name</th><th>Company</th><th>City</th><th>Phone</th><th>Email</th><th>Business</th><th>Source</th><th></th></tr></thead>
+    <thead><tr><th>Received</th><th>Name</th><th>Company</th><th>City</th><th>Call</th><th>Phone</th><th>Email</th><th>Business</th><th>Source</th><th></th></tr></thead>
     <tbody>
     {% for it in items %}
       <tr>
@@ -53,6 +53,7 @@ tr:last-child td { border-bottom: 0; }
         <td><strong>{{ it.lead.name }}</strong></td>
         <td data-label="Company">{{ it.company or '—' }}</td>
         <td data-label="City">{{ it.city or '—' }}</td>
+        <td data-label="Call">{{ it.call_time or '—' }}</td>
         <td data-label="Phone"><a href="tel:+{{ it.lead.phone }}">{{ it.phone_display }}</a></td>
         <td data-label="Email">{% if it.email %}<a href="mailto:{{ it.email }}">{{ it.email }}</a>{% else %}—{% endif %}</td>
         <td data-label="Business">{{ it.business }}</td>

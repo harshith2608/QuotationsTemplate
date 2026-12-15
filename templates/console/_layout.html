@@ -202,5 +202,14 @@ document.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener(
   }, true);
 })();
 </script>
+<script>
+/* The header's height (it wraps on narrow screens), for things that stick under it (the dashboard's search) */
+(function () {
+  var top = document.querySelector('header.top');
+  if (!top) return;
+  function set() { document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px'); }
+  set(); window.addEventListener('resize', set);
+})();
+</script>
 </body>
 </html>

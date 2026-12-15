@@ -17,16 +17,29 @@ J = {'Accept': 'application/json'}
 good = {'name': '  Ravi   Kumar ', 'company_name': ' Sharma  Interiors ', 'city': ' Hyderabad ', 'email': 'ravi@sharma.example',
         'phone': '+91 98765-43210', 'business_type': 'interiors', 'utm_source': 'facebook',
         'utm_campaign': 'oct-launch', 'page': '/'}
+from datetime import datetime as _dtc, timedelta as _tdc
+_call_d = (_dtc.utcnow() + _tdc(hours=5, minutes=30) + _tdc(days=1)).date()
+good.update(call_day=_call_d.isoformat(), call_part='evening')
 
 t = c.get('/free-trial?utm_source=fb').text
 ok('/free-trial page renders the form (no-JS / ad link)', 'data-trial-form' in t and 'value="fb"' in t and 'id="trialDialog"' not in t)
 
+_f = c.get('/free-trial').text
+ok('"Connect with us" (self-serve off) asks when to call: a day and morning / afternoon / evening',
+   'When can we call you?' in _f and 'name="call_day" type="date"' in _f and _f.count('name="call_part"') == 3)
+_no = c.post('/trial-request', data={k: v for k, v in good.items() if k != 'call_part'}, headers=J).get_json()
+_old = c.post('/trial-request', data=dict(good, call_day='2020-01-01'), headers=J).get_json()
+ok('…both needed, and a day from today on', not _no['ok'] and 'morning, afternoon or evening' in _no['errors']['call_day']
+   and not _old['ok'] and 'call_day' in _old['errors'])
 r = c.post('/trial-request', data=good, headers=J); d = r.get_json()
 ok('valid request → ok, no WhatsApp follow-up link', r.status_code == 200 and d['ok'] and d['name'] == 'Ravi Kumar'
    and 'whatsapp_url' not in d)
 ok('self-serve off (default): no "set up now" link', d.get('setup_url') is None)
 with app.app_context():
     l = Lead.query.one()
+    from sqlalchemy.orm import undefer as _und
+    ok('stored: when to call them ("Tue 16 Dec, evening")', Lead.query.options(_und(Lead.call_time)).one().call_time
+       == f"{_call_d:%a} {_call_d.day} {_call_d:%b}, evening")
     ok('stored: name tidied, phone normalised, source kept', l.name == 'Ravi Kumar' and l.phone == '919876543210'
        and l.company_name == 'Sharma Interiors' and l.city == 'Hyderabad' and l.email == 'ravi@sharma.example'
        and l.business_type == 'interiors' and l.source == 'facebook · oct-launch · /')
@@ -36,15 +49,16 @@ with app.app_context():
 bad = c.post('/trial-request', data={'name': 'R', 'phone': '12345', 'business_type': 'other'}, headers=J)
 e = bad.get_json()['errors']
 ok('validation errors per field (WhatsApp number and email are required)', bad.status_code == 400
-   and set(e) == {'name', 'company_name', 'city', 'phone', 'email', 'business_other'}
+   and set(e) == {'name', 'company_name', 'city', 'phone', 'email', 'business_other', 'call_day'}
    and e['email'] == 'Please enter your email address.' and 'WhatsApp' in e['phone'])
 e = c.post('/trial-request', data={'name': 'Ab', 'company_name': 'Ab Co', 'city': 'Pune', 'phone': '9876543211', 'email': 'ab@abco.example',
-                                   'business_type': 'carpenter'}, headers=J).get_json()['errors']
+                                   'business_type': 'carpenter', 'call_day': good['call_day'], 'call_part': 'morning'}, headers=J).get_json()['errors']
 ok('unknown business type rejected', set(e) == {'business_type'})
 e = c.post('/trial-request', data=dict(good, phone='9876543212', email='not-an-email'), headers=J).get_json()['errors']
 ok('a mistyped email is caught', set(e) == {'email'})
 r = c.post('/trial-request', data={'name': 'Meena', 'company_name': 'Meena Kitchens', 'city': 'Chennai', 'phone': '09123456789', 'business_type': 'other',
-                                   'business_other': 'Modular kitchens', 'email': 'meena@kitchens.example'}, headers=J)
+                                   'business_other': 'Modular kitchens', 'email': 'meena@kitchens.example',
+                                   'call_day': good['call_day'], 'call_part': 'afternoon'}, headers=J)
 ok('"Others" with text accepted (0-prefixed number ok)', r.get_json()['ok'])
 e = c.post('/trial-request', data=dict(good, phone='9876543213', email=''), headers=J).get_json()['errors']
 ok('no email → asked for it', set(e) == {'email'})
@@ -92,6 +106,7 @@ r = c.get('/leads', headers=auth('leads-pass-123'))
 ok('right password → list with decrypted details + WhatsApp links', r.status_code == 200 and 'Ravi Kumar' in r.text
    and '+91 98765 43210' in r.text and 'Modular kitchens' in r.text and 'Sharma Interiors' in r.text and 'wa.me/919876543210' in r.text
    and r.headers.get('Cache-Control') == 'no-store' and 'fbevents' not in r.text and 'adNote' not in r.text)
+ok('…with when to call them', ', evening</td>' in r.text)
 r = c.get('/leads.csv', headers=auth('leads-pass-123'))
 ok('CSV download', r.status_code == 200 and r.mimetype == 'text/csv' and 'Ravi Kumar' in r.text and '+919876543210' in r.text
    and 'Sharma Interiors' in r.text)
@@ -151,6 +166,8 @@ ok('self-serve switched off in the console: the request is taken, no set-up link
 with app.app_context():
     from app.models import AppSetting as _AS
     _AS.set(_su.SELF_SERVE_KEY, '1'); db.session.commit()
+ok('self-serve on: the form doesn\'t ask when to call (they set up their app themselves)',
+   'When can we call you?' not in c5.get('/free-trial').text)
 r = c5.post('/trial-request', data=dict(good, phone='9811100044', company_name='Kiran Interiors'), headers=J,
             environ_base={'REMOTE_ADDR': '10.9.0.1'}); d = r.get_json()
 ok('self-serve on: an interior designer gets "set up my app now" (a signed link with only the request id)',

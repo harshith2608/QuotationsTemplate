@@ -21,6 +21,8 @@ from app.models import Lead, User
 # A trial request in the (separate) marketing database, encrypted with ITS key
 le = create_engine(f'sqlite:///{leads_db}')
 Lead.__table__.create(le, checkfirst=True)
+from app.models import AppSetting as _ASw
+_ASw.__table__.create(le, checkfirst=True)   # (the website's settings: plans, prices… copied from the console)
 with crypto.using_key(LEADS_KEY), le.begin() as c:
     c.execute(Lead.__table__.insert(), [dict(name='Ravi Kumar', phone='919876543210', business_type='other',
               business_other='Ravi Modular Kitchens', company_name='Kumar Woodcraft', city='Vijayawada',
@@ -196,7 +198,7 @@ tc_.post('/projects/new', base_url=TB, data={'customer_name': 'First Client', 'm
 os.environ['CONSOLE_MODE'] = '1'; os.environ.pop('TENANT_MODE')
 t = c.get('/').text
 ok('dashboard shows usage after sign-in + a quotation', 'Not used yet' not in t and '1 quotation</strong>' in t
-   and 'last used today' in t and 'no company details' in t)
+   and 'last used today' in t and 'name from their request, not confirmed yet' in t)   # (the company name came with the request)
 t = c.get('/trials/ravi-modular').text
 ok('trial page shows usage details (sign-in time, quotations)', '<h2>Usage</h2>' in t and 'none recorded' not in t
    and '<strong>1</strong>' in t and '(today)' in t)
@@ -204,8 +206,9 @@ ok('trial page shows usage details (sign-in time, quotations)', '<h2>Usage</h2>'
 ok('trial page: WhatsApp card with the request\'s name and number, suggested draft for a trial in use',
    'id="whatsapp"' in t and 'id="waName" type="text" value="Ravi"' in t and 'value="919876543210"' in t
    and 'value="quote" data-body=' in t and 'selected>Going well: make a real quotation (suggested)' in t
-   and 'trial ends on' in t and '₹4,999' in t and 'class="btn btn-wa"' in t)
-ok('trial page: Features card, pricing by material', 'id="features"' in t and 'Switch to pricing by item' in t)
+   and 'trial ends on' in t and '₹5,999' in t and 'class="btn btn-wa"' in t)   # (the default 12-month price)
+ok('trial page: Features card, a new trial priced by item', 'id="features"' in t and 'by item (BOQ lines)</span>' in t
+   and 'Switch to pricing by material' in t)
 import html as _html0
 r = c.post('/trials/ravi-modular/boq', data={'on': '1'}, follow_redirects=True)
 with app.app_context():
@@ -392,6 +395,9 @@ ok('activity log lists sign-ins and actions', all(w in t for w in ['login failed
 # Changing the password signs every session out
 os.environ['CONSOLE_PASSWORD_HASH'] = generate_password_hash('a-new-console-pass', method='pbkdf2:sha256')
 ok('changing the password signs out existing sessions', c.get('/').headers.get('Location', '').endswith('/login'))
+# (sign back in with the new password, before the lockout check below, for the rest of the checks)
+r = c.post('/login', data={'password': 'a-new-console-pass', 'code': now_code(1)})
+ok('…and the new password signs in', r.status_code == 302 and c.get('/').status_code == 200)
 
 # Lockout after repeated failures
 lock = app.test_client()
@@ -401,7 +407,10 @@ ok('sign-in locks after 5 failures in 15 minutes', 'Sign-in is locked' in r.text
 
 # CSRF is enforced on the real config
 app_csrf = create_app('development'); cc = app_csrf.test_client()
-ok('forms need a CSRF token', cc.post('/login', data={'password': 'x', 'code': '1'}).status_code == 400)
+# (a refused form goes back with "the page was out of date", not a bare error page; JSON callers get a 400)
+_r = cc.post('/login', data={'password': 'x', 'code': '1'})
+ok('forms need a CSRF token', _r.status_code == 302 and cc.get('/').headers.get('Location', '').endswith('/login')
+   and cc.post('/login', json={'password': 'x'}).status_code == 400)
 # Over HTTPS Flask-WTF also checks the Referer, so the console must not suppress it on its own pages
 hs = app_csrf.test_client()
 r = hs.get('/login', base_url='https://ops.quote-room.test')
@@ -498,7 +507,8 @@ with app.app_context():
         tstatus = conn.execute(text("select status from public.tenants where slug='shah-studio'")).scalar()
         linked = conn.execute(text('select status, slug from public.console_lead_links where lead_id = :i'), {'i': self_id}).first()
 ok('"Create my app": a ready-made trial becomes theirs at once (their login, company, city, email; 7-day trial)',
-   'Your app is ready' in r.text and 'https://shah-studio.quote-room.test/login?u=meera' in r.text
+   'Your app is ready' in r.text   # (Open my app: through the website's /ready, then their sign-in page)
+   and 'to=' + __import__('urllib.parse').parse.quote('https://shah-studio.quote-room.test/login?u=meera', safe='') in r.text
    and spares_after == spares_before - 1 and tstatus == 'active' and admin.username == 'meera'
    and check_password_hash(admin.password_hash, 'meera-pass-123') and got['company_name'] == 'Shah Design Studio'
    and got['company_address'] == 'Pune' and got['company_email'] == 'meera@shahstudio.example'
@@ -576,7 +586,7 @@ with app.app_context():
     with tenancy.tenant_context('buyer-kitchens'):
         bst = _pl.load_status(on=_pl.today())
 ok('paid: "Payment received", the 12-month plan is on their app at once (trial days kept), recorded once',
-   'Payment received' in r.text and 'https://buyer-kitchens.quote-room.test/login' in r.text and brow['status'] == 'paid'
+   'Payment received' in r.text and 'https%3A%2F%2Fbuyer-kitchens.quote-room.test%2Flogin' in r.text and brow['status'] == 'paid'
    and brow['source'] == 'website' and bst.plan == '1y' and bst.ends_on == _pl.add_length(_pl.today() + _td(days=7), '1y'))
 r = anon.post('/start/checkout-paid', data=dict(pay, razorpay_signature=sig))
 with app.app_context():
@@ -748,9 +758,9 @@ ok('…search finds a trial by its email', 'id="t-fu-end"' in signed.get('/calls
 _cm = signed.get('/calls/next').text
 ok('call mode: one trial at a time, with "how did it go" open and Save and next', _cm.count('class="card stack call-card"') == 1
    and 'Save and next' in _cm and 'to go' in _cm)
-ok('quick answers for objections on Sales calls (price, monthly, Excel, set-up time…), closed until tapped',
-   'Quick answers' in sc and '₹5,999' in sc and '₹750 a month' in sc and 'No monthly plan' in sc and 'Send me one of your old quotations' in sc
-   and '<details class="card call-answers" >' in sc)
+ok('quick answers for objections on Sales calls (price, monthly, Excel, set-up time…), open while requests are waiting',
+   'Quick answers' in sc and '₹5,999' in sc and '₹599 a month' in sc and 'No lifetime plan' in sc
+   and 'Send me one of your old quotations' in sc and '<details class="card call-answers" open>' in sc)
 ok('…including what QuoteRoom is and how it helps, right after the opening',
    sc.index('Opening the call') < sc.index('What is QuoteRoom?') < sc.index('It&#39;s too expensive')
    and 'How it helps' in sc)
@@ -761,13 +771,14 @@ signed.post('/messages/call_price', data={'body': 'Our own answer on price.'})
 ok('…an edited answer is what Sales calls shows', 'Our own answer on price.' in signed.get('/calls?show=all').text)
 signed.post('/messages/call_price/reset')
 # Booking a demo from a call: on the schedule, with a Google Calendar link and a WhatsApp confirmation; done / move / cancel
+_demos = lambda: [a for a in _fu.appointments(days=7) if a['slug'] == 'fu-new']   # (the website's booked call is there too)
 _tm = _plm.today() + _td(days=1)
 r = signed.post('/calls/fu-new/log', data={'outcome': 'demo', 'demo_on': _tm.isoformat(), 'demo_time': '17:00',
                                            'mode': 'video', 'link': 'meet.google.com/abc-defg-hij',
                                            'note': 'Show by-item pricing, partner joins', 'stage': 'signin'})
 sch = signed.get('/calls').text
 with app.app_context():
-    _a = _fu.appointments(days=7)
+    _a = _demos()
     _c = [h for h in _fu.history('fu-new') if h['channel'] == 'call']
 ok('demo booked → on the schedule tomorrow at 5:00 PM (India time; kept in UTC), hot, logged with the call',
    r.status_code == 302 and r.headers['Location'].endswith('/calls#schedule') and len(_a) == 1
@@ -781,27 +792,27 @@ ok('…the trial shows its demo, and it\'s not on "To call" until then', '📅 d
    and 'id="t-fu-new"' not in signed.get('/calls').text)
 r = signed.post('/calls/fu-new/log', data={'outcome': 'demo', 'demo_on': _plm.today().isoformat(), 'demo_time': '00:00'})
 with app.app_context():
-    _n = len(_fu.appointments(days=7))
+    _n = len(_demos())
 ok('a time already gone: not booked', _n == 1)
 _aid = _a[0]['id']
 signed.post(f'/calls/demo/{_aid}', data={'action': 'move', 'demo_on': (_tm + _td(days=1)).isoformat(), 'demo_time': '18:30'})
 sch = signed.get('/calls').text
 with app.app_context():
-    _a = _fu.appointments(days=7)
+    _a = _demos()
 ok('moved: the new time on the schedule (6:30 PM India time, 13:00 UTC)', '6:30 PM' in sch
    and _a[0]['at'].strftime('%H:%M') == '13:00')
 signed.post(f'/calls/demo/{_aid}', data={'action': 'done', 'note': 'Liked it, will pay on Friday'})
 with app.app_context():
-    _a = _fu.appointments(days=7)
+    _a = _demos()
     _c = [h for h in _fu.history('fu-new') if h['channel'] == 'call']
 ok('done: off the schedule, logged with how it went', not _a and _c[0]['note'] == 'Demo done: Liked it, will pay on Friday'
    and any((h['note'] or '').startswith('Demo moved from') for h in _c))
 signed.post('/calls/fu-new/log', data={'outcome': 'demo', 'demo_on': _tm.isoformat(), 'demo_time': '11:15', 'mode': 'call'})
 with app.app_context():
-    _aid = _fu.appointments(days=7)[0]['id']
+    _aid = _demos()[0]['id']
 signed.post(f'/calls/demo/{_aid}', data={'action': 'cancel'})
 with app.app_context():
-    _a = _fu.appointments(days=7)
+    _a = _demos()
     _c = [h for h in _fu.history('fu-new') if h['channel'] == 'call']
 ok('cancelled: off the schedule, logged', not _a and 'cancelled' in _c[0]['note'])
 ok('the WhatsApp confirmation is editable in Messages', 'Demo booked: confirm on WhatsApp' in signed.get('/messages').text)

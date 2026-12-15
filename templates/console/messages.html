@@ -5,8 +5,11 @@
 <p class="muted small">Every WhatsApp draft and email the console and the apps use. Change the wording and Save: it's used
   from then on (for drafts, the next time you open them). Words in braces, like <span class="mono">{name}</span>, are
   filled in for each person: keep them as they are, and use only the ones listed under each message.
-  <strong>Reset</strong> goes back to the original wording. The website's own set-up link email isn't here (it's part of
-  the website).</p>
+  <strong>Reset</strong> goes back to the original wording. <strong>Preview email</strong> shows an email as it's sent,
+  in the QuoteRoom design (what you've typed, with example names and links): a line that is only a link becomes a
+  button, and lines like <span class="mono">Plan: …</span> together become a details box. The email to new requests is
+  edited in <a href="{{ url_for('console.features_page') }}#request-email">Features</a>; the website's own set-up link
+  email isn't here (it's part of the website).</p>
 <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
   {% for group, items in groups %}<a class="btn btn-sm" href="#g-{{ loop.index }}">{{ group }} <span class="muted">({{ items|length }})</span></a>{% endfor %}
 </div>
@@ -30,6 +33,8 @@
     {% for f, what in m.fields.items() %}<span class="mono" title="{{ what }}">{{ '{' ~ f ~ '}' }}</span> <span>{{ what }}</span>{{ ' · ' if not loop.last }}{% endfor %}</div>
   <div class="row" style="gap:8px">
     <button class="btn btn-primary btn-sm" type="submit">Save</button>
+    {% if m.subject is not none %}<button class="btn btn-sm" type="submit" formaction="{{ url_for('console.messages_preview', key=m.key) }}"
+            formtarget="_blank" formnovalidate title="See this email as it's sent (the designed look), with example names and links">Preview email</button>{% endif %}
     {% if m.edited %}<button class="btn btn-sm" type="submit" formaction="{{ url_for('console.messages_reset', key=m.key) }}"
             formnovalidate onclick="return confirm('Go back to the original wording of this message?')">Reset to original</button>{% endif %}
   </div>

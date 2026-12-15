@@ -338,8 +338,26 @@ def normalise_phone(raw):
     return '91' + digits if re.fullmatch(r'[6-9]\d{9}', digits) else None
 
 
-def _validate_lead(form):
-    """(clean dict, {field: error})"""
+CALL_PARTS = {'morning': 'morning', 'afternoon': 'afternoon', 'evening': 'evening'}
+CALL_AHEAD_DAYS = 30
+
+
+def call_time_text(day, part):
+    """'Tue 16 Dec, evening' from the form's day (YYYY-MM-DD) and part of the day, or None if either is missing / wrong:
+    from yesterday (India time; a page open overnight) to CALL_AHEAD_DAYS ahead."""
+    from datetime import date as _date
+    try:
+        d = _date.fromisoformat((day or '').strip()[:10])
+    except ValueError:
+        return None
+    today = (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
+    if part not in CALL_PARTS or not (today - timedelta(days=1) <= d <= today + timedelta(days=CALL_AHEAD_DAYS)):
+        return None
+    return f"{d:%a} {d.day} {d:%b}, {CALL_PARTS[part]}"
+
+
+def _validate_lead(form, ask_call_time=False):
+    """(clean dict, {field: error}). ask_call_time: the "Connect with us" form (we call them): when suits them."""
     name = ' '.join((form.get('name') or '').split())[:80]
     company = ' '.join((form.get('company_name') or '').split())[:80]
     city = ' '.join((form.get('city') or '').split())[:60]
@@ -365,12 +383,22 @@ def _validate_lead(form):
         errors['business_type'] = 'Please choose your type of business.'
     elif btype == 'other' and len(other) < 2:
         errors['business_other'] = 'Please tell us what your business does.'
+    call_time = None
+    if ask_call_time:
+        call_time = call_time_text(form.get('call_day'), form.get('call_part'))
+        if not (form.get('call_day') or '').strip():
+            errors['call_day'] = 'Please choose a day for our call.'
+        elif form.get('call_part') not in CALL_PARTS:
+            errors['call_day'] = 'Please choose morning, afternoon or evening.'
+        elif not call_time:
+            errors['call_day'] = f'Please choose a day from today to {CALL_AHEAD_DAYS} days ahead.'
     from . import referrals
     ref = (form.get('ref_code') or '').strip()
     if ref and not referrals.clean_code(ref):
         errors['ref_code'] = 'Check the referral code (like QR2345), or leave it empty.'
     return dict(name=name, company_name=company, city=city, email=email or None, phone=phone, business_type=btype,
-                business_other=other if btype == 'other' else None, ref_code=referrals.clean_code(ref)), errors
+                business_other=other if btype == 'other' else None, ref_code=referrals.clean_code(ref),
+                call_time=call_time), errors
 
 
 EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$')
@@ -382,7 +410,7 @@ def _business_label(lead):
 
 
 _lead_columns = set()
-LATER_LEAD_COLUMNS = ('company_name', 'city', 'email')     # added by database updates after the first release
+LATER_LEAD_COLUMNS = ('company_name', 'city', 'email', 'call_time')     # added by database updates after the first release
 
 
 def lead_has(column):
@@ -471,6 +499,7 @@ def _after_request(lead_id, data, plan, setup, alert=True):
             notify.send(f'📝 Trial request: {data.get("company_name") or data.get("name")}',
                         ['App not set up yet' + (f' · buying the {plan} plan' if plan else ''),
                          ' · '.join(filter(None, (data.get('name'), data.get('city')))),
+                         *([f'📞 Call: {data["call_time"]}'] if data.get('call_time') else []),
                          data.get('business_other') or BUSINESS_TYPES.get(data.get('business_type'), '')],
                         phone=data.get('phone') or '', console_path='/#newRequests')
 
@@ -537,7 +566,7 @@ def trial_request():
     from .models import Lead
     wants_json = request.accept_mimetypes.best == 'application/json'
     ctx = _context()
-    data, errors = _validate_lead(request.form)
+    data, errors = _validate_lead(request.form, ask_call_time=ctx.get('call_back'))
     plan = request.form.get('plan') if _plan_ok(request.form.get('plan'), ctx) else None   # buying
 
     if request.form.get('website'):                      # honeypot filled in → a bot; pretend it worked
@@ -641,6 +670,7 @@ def leads():
     ctx = _context()
     items = [dict(lead=l, company=l.company_name if 'company_name' in present else None,
                   city=l.city if 'city' in present else None, email=l.email if 'email' in present else None,
+                  call_time=l.call_time if 'call_time' in present else None,
                   business=_business_label(l), phone_display=_display_number(l.phone),
                   wa_url=f"https://wa.me/{l.phone}?text={quote(f'Hi {l.name}, thanks for your interest in ' + ctx['product'] + '!')}")
              for l in rows]
@@ -658,12 +688,12 @@ def leads_csv():
     from .models import Lead
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(['Received (UTC)', 'Name', 'Company', 'City', 'Phone', 'Email', 'Business', 'Source'])
+    w.writerow(['Received (UTC)', 'Name', 'Company', 'City', 'Phone', 'Email', 'Business', 'Source', 'Call'])
     present = [c for c in LATER_LEAD_COLUMNS if lead_has(c)]
     q = Lead.query.options(*[undefer(getattr(Lead, c)) for c in present])
     later = lambda l, c: (getattr(l, c) if c in present else None) or ''
     for l in q.order_by(Lead.created_at.desc()).all():
         w.writerow([l.created_at.strftime('%Y-%m-%d %H:%M'), l.name, later(l, 'company_name'), later(l, 'city'),
-                    '+' + l.phone, later(l, 'email'), _business_label(l), l.source or ''])
+                    '+' + l.phone, later(l, 'email'), _business_label(l), l.source or '', later(l, 'call_time')])
     return Response(out.getvalue(), mimetype='text/csv',
                     headers={'Content-Disposition': 'attachment; filename=trial-requests.csv', 'Cache-Control': 'no-store'})

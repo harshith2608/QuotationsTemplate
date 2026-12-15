@@ -435,7 +435,9 @@ def send_stage_emails(trials):
             name = (t.get('contact') or {}).get('name', '').split(' ')[0]
             from . import emails, texts
             subject, body = texts.render(f'stage_{stage}', hello=f'Hello {name}' if name else 'Hello', url=t['url'])
-            emails.send(email, subject, body, kind='stage', slug=t['slug'], bcc=False)
+            emails.send(email, subject, body, kind='stage', slug=t['slug'], bcc=False,
+                        buttons={t['url']: 'Open QuoteRoom', t['url'] + '/admin/settings': 'Open Settings',
+                                 t['url'] + '/projects/new': 'Make a quotation'})
             log(t['slug'], stage, 'email', subject)
             out[t['slug']] = stage
         except Exception as exc:                        # one trial's problem mustn't stop the others
