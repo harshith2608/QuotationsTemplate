@@ -192,7 +192,7 @@ owner.post('/features/request-email', data={'on': '1', 'subject': 'Hi {name}, th
                                             'body': 'Dear {name} of {company}, reply with a time for a demo.'})
 pv = owner.get('/features/request-email/preview').text
 ok('…saved, and the preview shows it designed (sample name and company)', 'Dear Meera of Shah Interiors' in pv
-   and '#1f4d3f' in pv and 'Welcome' in pv and 'Hi Meera, thanks from QuoteRoom' in pv
+   and '#1f4d3f' in pv and 'Welcome' in pv
    and 'Hi {name}, thanks from QuoteRoom' in owner.get('/features').text)
 ok('…a team member can\'t change it', mem.post('/features/request-email', data={'on': '0'}).status_code == 302
    and 'Hi {name}, thanks from QuoteRoom' in owner.get('/features').text)

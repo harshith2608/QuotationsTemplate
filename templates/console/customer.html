@@ -101,7 +101,7 @@
 {% endif %}
 
 {% if row.status == 'active' %}
-<h2>Plan</h2>
+<h2 id="plan">Plan</h2>
 <div class="card stack">
   {% if live %}
   <div><strong>{{ live.label }}</strong>: {{ live.started_on.strftime('%d %b %Y') if live.started_on else '—' }} → {{ live.ends_on.strftime('%d %b %Y') }}
@@ -115,6 +115,40 @@
   </form>
   <p class="muted small">On time, it adds to the current end date (no days lost); after the grace period it starts from today.</p>
 </div>
+
+{% if reminder %}
+<h2 id="reminder">Renewal reminder</h2>
+<div class="card stack">
+  <p class="muted small" style="margin:0">Remind them to renew, by email or WhatsApp. The words are from console → Messages →
+    Automatic emails; change them here for this one first if you like.
+    {% if live.autopay %}<strong>Autopay is on:</strong> the plan renews by itself.{% endif %}
+    The automatic emails still go 15 and 3 days before and after it ends; one sent from here isn't sent again by them.</p>
+  <form method="post" action="{{ url_for('console.customer_remind', slug=row.slug) }}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="row">
+      <div class="grow"><label for="rmto">Their email</label><input id="rmto" type="email" name="to" value="{{ pay_email }}"></div>
+      <div class="grow"><label for="rmsub">Subject</label><input id="rmsub" type="text" name="subject" value="{{ reminder.subject }}" maxlength="200"></div>
+    </div>
+    <div><label for="rmbody">Message</label><textarea id="rmbody" name="body" rows="9">{{ reminder.body }}</textarea></div>
+    <div class="row">
+      <button class="btn btn-primary" type="submit" {% if not reminder.mail_on %}disabled title="Email isn't set up on the console"{% endif %}>Email reminder</button>
+      {% if reminder.wa_url %}<a class="btn btn-wa" id="rmwa" href="{{ reminder.wa_url }}" target="_blank" rel="noopener"
+         data-phone="{{ row.phone }}">Send on WhatsApp to +{{ row.phone }}</a>{% endif %}
+    </div>
+  </form>
+  <p class="muted small" style="margin:0">Sent: {% for r in reminder.sent %}{{ reminder.labels.get(r.kind, r.kind) }}
+    ({{ r.sent_at|ist }}){{ ', ' if not loop.last }}{% else %}none yet.{% endfor %}</p>
+</div>
+<script>
+(function () {
+  var wa = document.getElementById('rmwa'), body = document.getElementById('rmbody');
+  if (!wa || !body) return;
+  body.addEventListener('input', function () {        // WhatsApp sends the message as it is in the box
+    wa.href = wa.href.split('text=')[0] + 'text=' + encodeURIComponent(body.value);
+  });
+})();
+</script>
+{% endif %}
 
 <h2>Admin login</h2>
 <div class="card stack">

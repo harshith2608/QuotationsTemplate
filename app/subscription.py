@@ -942,6 +942,52 @@ def due_reminder(status):
     return 'paid_3' if 0 <= d <= 3 else 'paid_15' if early else 'paid_end' if -7 <= d < 0 else None
 
 
+def manual_reminder_kind(status):
+    """The reminder to send by hand from the console (any day, not only on the automatic days)."""
+    if not status.has_limit or status.days_left is None:
+        return None
+    d = status.days_left
+    if status.is_trial:
+        return 'trial_2' if d >= 0 else 'trial_end'
+    return 'paid_end' if d < 0 else 'paid_3' if d <= 3 else 'paid_15'
+
+
+def compose_reminder(slug, status, kind):
+    """(subject, body) of a plan reminder, in the words from console → Messages."""
+    from . import pricing, texts
+    fmt = lambda d: d.strftime('%d %b %Y') if d else ''
+    d = status.days_left
+    when = 'today' if d == 0 else 'tomorrow' if d == 1 else f'in {d} days'
+    return texts.render(f'remind_{kind}', plan_link=_app_link(slug, '/plan'), **pricing.fields(), when=when,
+                        end=fmt(status.ends_on), plan=status.label, grace=fmt(status.grace_until),
+                        delete=fmt(status.delete_on))
+
+
+def email_reminder(slug, to, subject, body, bcc=None):
+    from . import email_design, mailer
+    return mailer.send(to, subject, body, bcc=bcc, html=email_design.page(
+        body, subject, buttons={_app_link(slug, '/plan'): 'Choose a plan'}))
+
+
+def mark_reminder(slug, kind, ends_on):
+    """Note it as sent, so the daily email doesn't send the same one again for this end date."""
+    ensure_table()
+    with db.engine.begin() as conn:
+        return conn.execute(text('INSERT INTO public.plan_reminders (slug, kind, ends_on) VALUES (:s, :k, :e) '
+                                 'ON CONFLICT DO NOTHING RETURNING slug'), {'s': slug, 'k': kind, 'e': ends_on}).first()
+
+
+def reminders_sent(slug):
+    ensure_table()
+    with db.engine.connect() as conn:
+        return conn.execute(text('SELECT kind, ends_on, sent_at FROM public.plan_reminders WHERE slug = :s '
+                                 'ORDER BY sent_at DESC LIMIT 10'), {'s': slug}).mappings().all()
+
+
+REMINDER_LABELS = {'trial_2': 'trial ending', 'trial_end': 'trial ended', 'paid_15': 'plan ending (15 days)',
+                   'paid_3': 'plan ending (3 days)', 'paid_end': 'plan ended'}
+
+
 def send_reminders():
     """Daily (console tick): one email per business per reminder and plan end date. Returns {slug: kind}."""
     from . import customers, mailer
@@ -963,22 +1009,10 @@ def send_reminders():
                 email = AppSetting.get('company_email', '') if kind else ''
             if not kind or not email:
                 continue
-            with db.engine.begin() as conn:
-                fresh = conn.execute(text('INSERT INTO public.plan_reminders (slug, kind, ends_on) VALUES (:s, :k, :e) '
-                                          'ON CONFLICT DO NOTHING RETURNING slug'),
-                                     {'s': slug, 'k': kind, 'e': st.ends_on}).first()
-            if not fresh:
+            if not mark_reminder(slug, kind, st.ends_on):
                 continue                                   # already sent for this end date
-            fmt = lambda d: d.strftime('%d %b %Y') if d else ''
-            when = 'today' if st.days_left == 0 else 'tomorrow' if st.days_left == 1 else f'in {st.days_left} days'
-            words = dict(when=when, end=fmt(st.ends_on), plan=st.label, grace=fmt(st.grace_until),
-                         delete=fmt(st.delete_on))
-            from . import pricing, texts
-            subject, body = texts.render(f'remind_{kind}', plan_link=_app_link(slug, '/plan'), **pricing.fields(),
-                                         **words)
-            from . import email_design
-            mailer.send(email, subject, body, html=email_design.page(
-                body, subject, buttons={_app_link(slug, '/plan'): 'Choose a plan'}))
+            subject, body = compose_reminder(slug, st, kind)
+            email_reminder(slug, email, subject, body)
             out[slug] = kind
         except Exception as exc:                           # one business's problem mustn't stop the others
             out[slug] = f'failed: {exc}'

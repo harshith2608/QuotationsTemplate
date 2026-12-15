@@ -2871,6 +2871,14 @@ def customer_detail(slug):
                 pay_email = AppSetting.get('company_email', '') or ''
         except Exception:
             pass
+    reminder = None
+    if live is not None and live.has_limit:
+        kind = subscription.manual_reminder_kind(live)
+        if kind:
+            subject, body = subscription.compose_reminder(slug, live, kind)
+            reminder = {'subject': subject, 'body': body,
+                        'sent': subscription.reminders_sent(slug), 'labels': subscription.REMINDER_LABELS,
+                        'wa_url': _wa_link(row['phone'], body), 'mail_on': _mailer_on()}
     info = full_contact([slug, row.get('source_trial')], c.open_customer(slug) if row['status'] == 'active' and live is not None
                         else None, extra_phone=row.get('phone') or '')
     return render_template('console/customer.html', row=row, c=c, steps=c.steps_for(row), step_labels=c.STEP_LABELS, info=info,
@@ -2882,7 +2890,8 @@ def customer_detail(slug):
                            wa_url=_wa_link(row['phone'], message) if message else '', live=live, rev=rev,
                            head=c.head_revision(), admins=admins, locked=locked, live_error=live_error,
                            pooler_note=secrets_.get('pooler_note'), history=history, url=c.app_url(slug),
-                           badge=c.plan_badge(row), boq=boq_state, contact_name=contact_name(slug))
+                           badge=c.plan_badge(row), boq=boq_state, contact_name=contact_name(slug),
+                           reminder=reminder)
 
 
 @console_bp.route('/customers/<slug>/retry', methods=['POST'])
@@ -2920,6 +2929,41 @@ def customer_renew(slug):
         audit('customer_renew', slug, f'+{request.form.get("length")} → ends {st.ends_on.isoformat()}')
         flash(f'Renewed: plan {st.plan} now ends {st.ends_on.strftime("%d %b %Y")}.', 'ok')
     return redirect(url_for('console.customer_detail', slug=slug))
+
+
+def _mailer_on():
+    from . import mailer
+    return mailer.enabled()
+
+
+@console_bp.route('/customers/<slug>/remind', methods=['POST'])
+@login_required
+def customer_remind(slug):
+    """Email the plan reminder now (Plan → Renewal reminder), in the words shown there (they can be changed first)."""
+    from . import mailer, subscription
+    c = _customers()
+    _customer_or_404(slug)
+    to = (request.form.get('to') or '').strip()
+    subject = (request.form.get('subject') or '').strip()
+    body = (request.form.get('body') or '').strip()
+    back = redirect(url_for('console.customer_detail', slug=slug) + '#plan')
+    if '@' not in to or not subject or not body:
+        flash('Fill in their email, the subject and the message.', 'error')
+        return back
+    try:
+        st, _ = c.live_status(slug)
+    except Exception as exc:
+        flash(f"Couldn't read the app: {exc}", 'error')
+        return back
+    kind = subscription.manual_reminder_kind(st)
+    if not subscription.email_reminder(slug, to, subject, body + '\n', bcc=mailer.sender()):
+        flash('The email was not sent (is email set up on the console?).', 'error')
+        return back
+    if kind:
+        subscription.mark_reminder(slug, kind, st.ends_on)    # the daily email won't send this one again
+    audit('customer_remind', slug, f'{kind or "reminder"} → {to}')
+    flash(f'Reminder emailed to {to} (a copy is in the mailbox).', 'ok')
+    return back
 
 
 @console_bp.route('/customers/<slug>/reset-password', methods=['POST'])
