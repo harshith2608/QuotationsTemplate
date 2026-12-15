@@ -509,8 +509,11 @@ import hmac as _hmac, hashlib as _hl
 os.environ.update(PLATFORM_RAZORPAY_KEY_ID='rzp_test_platform', PLATFORM_RAZORPAY_KEY_SECRET='platform-secret',
                   PLATFORM_RAZORPAY_WEBHOOK_SECRET='hook-secret', PLATFORM_LEGAL_NAME='Harshith Pola (QuoteRoom)',
                   CRON_SECRET='cron-secret')
-from app import subscription as subs
+from app import subscription as subs, pricing as _pricing, platform_switch as _ps
 import glob as _glob, tempfile as _tf, email as _em
+with app.app_context():     # this test's own prices (not the defaults, which change in console → Pricing)
+    _ps.set_value(_pricing.KEY, _json.dumps({'plans': {'6m': {'price': 4999, 'on': True}, '1y': {'price': 8999, 'on': True},
+                                                       '1y_ai': {'price': 9999, 'on': True}}, 'addon': 99}))
 OUTBOX = _tf.mkdtemp()
 os.environ.update(MAIL_OUTBOX_DIR=OUTBOX, OPERATOR_EMAIL='hello@quote-room.test')
 def outbox():
@@ -689,7 +692,7 @@ with app.app_context():
 before = len(outbox())
 c.post(f'/payments/{lrow[0]}/link/email', data={'email': 'owner@linked.example'})
 sent = [m for m in outbox()[before:] if m['To'] == 'owner@linked.example']
-ok('…emailed from hello@ with the link', len(sent) == 1 and 'rzp.io/l/T' in sent[0].get_content())
+ok('…emailed from hello@ with the link', len(sent) == 1 and 'rzp.io/l/T' in sent[0].get_body(preferencelist=('plain',)).get_content())
 ok('the link page offers a proforma invoice', 'Download proforma invoice (PDF)' in c.get(f'/payments/{lrow[0]}/link').text)
 pf = c.post(f'/payments/{lrow[0]}/proforma', data={'bill_to': 'Linked Interiors Pvt', 'address': 'Shop 4, Pune'})
 import io as _io, re as _re
