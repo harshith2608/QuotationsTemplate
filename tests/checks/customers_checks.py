@@ -302,6 +302,27 @@ r = c.post('/customers/acme/renew', data={'length': '1y'}, follow_redirects=True
 with app.app_context():
     after = cust.live_status('acme')[0]
 ok('renew on time adds to the end date (no days lost)', after.ends_on > before + timedelta(days=360) and after.plan == '1y')
+# Renewal reminder, sent by hand from the customer's page (email; WhatsApp is a link)
+import glob as _rg, tempfile as _rt, email as _re
+_rbox = _rt.mkdtemp(); os.environ['MAIL_OUTBOX_DIR'] = _rbox
+t = c.get('/customers/acme').text
+ok('the customer page has a Renewal reminder with the reminder words filled in', 'Renewal reminder' in t
+   and 'Your QuoteRoom plan ends on' in t and 'Email reminder' in t and 'none yet' in t)
+ok('…a blank email is refused', 'Fill in their email' in c.post('/customers/acme/remind', data={
+    'to': '', 'subject': 'x', 'body': 'y'}, follow_redirects=True).text and not _rg.glob(_rbox + '/*.eml'))
+r = c.post('/customers/acme/remind', data={'to': 'boss@acme.example', 'subject': 'Time to renew',
+                                          'body': 'Hello,\n\nRenew here: https://acme.quote-room.test/plan'},
+           follow_redirects=True)
+_rm = [_re.message_from_bytes(open(f, 'rb').read()) for f in _rg.glob(_rbox + '/*.eml')]
+_rh = next((p_.get_payload(decode=True).decode() for p_ in _rm[0].walk() if p_.get_content_type() == 'text/html'), '') if _rm else ''
+ok('…emailed in the words typed, designed, with a Choose a plan button', 'Reminder emailed to boss@acme.example' in r.text
+   and len(_rm) == 1 and _rm[0]['Subject'] == 'Time to renew' and 'Choose a plan' in _rh)
+with app.app_context():
+    from app import subscription as _rs
+    _sent = _rs.reminders_sent('acme')
+ok('…noted as sent (the daily email won\'t repeat it) and shown on the page', len(_sent) == 1 and _sent[0]['kind'] == 'paid_15'
+   and 'plan ending (15 days)' in c.get('/customers/acme').text)
+os.environ.pop('MAIL_OUTBOX_DIR', None)
 r = c.post('/customers/acme/reset-password', data={})
 m2 = re.search(r'Password:</strong> <span class="secret">([^<]+)</span>', r.text)
 with create_engine(s2['direct_url'].replace('postgresql://', 'postgresql+psycopg2://')).connect() as conn:
@@ -640,7 +661,7 @@ r2 = c.get('/cron/tick', headers={'Authorization': 'Bearer cron-secret'}).get_js
 rem = [m for m in outbox()[before:] if m['To'] == 'r@reminded.example']
 ok('daily reminders: "trial ends tomorrow" once (not again on the next tick), with the link to choose a plan',
    len(rem) == 1 and rem[0]['Subject'] == 'Your QuoteRoom free trial ends tomorrow'
-   and 'https://reminded.quote-room.test/plan' in rem[0].get_payload(decode=True).decode()
+   and 'https://reminded.quote-room.test/plan' in next(x for x in rem[0].walk() if x.get_content_type() == 'text/plain').get_payload(decode=True).decode()
    and (r1.get('moved') or {}).get('reminders', {}).get('reminded') == 'trial_2'
    and 'reminded' not in (r2.get('moved') or {}).get('reminders', {}))
 # ── Payment links from the console: a trial, and a new customer whose app is made when they pay ──
