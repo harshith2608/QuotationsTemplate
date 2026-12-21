@@ -183,7 +183,7 @@ ARTICLES = [
          steps=['Open Admin → Settings → Quotation PDFs.',
                 'Change How your PDF looks (and the cover page, if you have it).',
                 'Page border: pick no border, a thin, thick or double line, or rounded corners (in your brand colour), and whether it goes on the front page only or on every page of your quotation PDFs.',
-                'Turn on Your logo as a watermark to put your logo, faint, in the middle of every page of your quotation PDFs (not the title, About us and Next steps pages). '
+                'Turn on Your logo as a watermark to put your logo, faint, in the middle of every page of your quotation PDFs (not the title page, which has your logo big already). '
                 'An employee\'s quotation gets it once you approve it.',
                 'Save and open a quotation PDF to see it.']),
     dict(id='pdf-footer', title='Your Instagram, WhatsApp, email and website at the bottom of the PDF', link='admin.settings',
