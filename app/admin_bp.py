@@ -1222,6 +1222,15 @@ def _save_invoice_settings():
     return errors
 
 
+def _pdf_footer():
+    """For Settings → Quotation PDFs → Footer: on/off, what they typed, and their Company phone and email (used when
+    those boxes are empty)."""
+    from . import pdf_footer
+    brand = branding.get_brand()
+    return {'on': pdf_footer.on(), **pdf_footer.saved(), 'company_phone': brand.get('phone') or '',
+            'company_email': brand.get('email') or ''}
+
+
 @admin_bp.route('/settings', methods=['GET', 'POST'])
 def settings():
     tab = request.args.get('tab') or request.form.get('section') or 'company'
@@ -1306,6 +1315,8 @@ def settings():
                 from . import presentation
                 presentation.save_texts(request.form.get('about_us'), request.form.get('next_steps'))
             pdf_look.save(request.form)
+            from . import pdf_footer                 # the contact footer (Instagram, WhatsApp, email)
+            errors.extend(pdf_footer.save(request.form))
             if 'boq_rate_shown' in request.form:     # the BOQ's Rate column (only offered with the BOQ layout)
                 shown = '1' in request.form.getlist('boq_rate_shown')
                 AppSetting.set(layout.HIDE_RATE_KEY, '' if shown else '1')
@@ -1397,6 +1408,7 @@ def settings():
                            show_work_types=AppSetting.get('customer_work_types') == '1',
                            pdf_look=pdf_look.choices() if tab == 'documents' else None,
                            logo_mark=pdf_look.logo_mark() if tab == 'documents' else False,
+                           pdf_footer=_pdf_footer() if tab == 'documents' else None,
                            approvals_on=__import__('app.approvals', fromlist=['enabled']).enabled() if tab == 'documents' else False,
                            preview_pid=db.session.query(db.func.max(Project.id)).scalar() if tab == 'documents' else None,
                            presentation=_presentation_texts() if tab == 'documents' else None,

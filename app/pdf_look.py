@@ -6,7 +6,7 @@ Page border: none (the default), a thin, thick or double line, or a thin line wi
 page of the quotation PDFs (not invoices, not the designed photo cover or gallery, which are pictures of their own).
 
 Logo watermark: the logo, faint, in the middle of every page of the quotation PDFs (not invoices), except the
-presentation pages (title, About us, Next steps), which carry the logo already. An employee's
+presentation title page, which carries the logo big already (About us and Next steps get it too). An employee's
 quotation gets it once the admin approves it (before that it opens marked Draft instead); an admin's always.
 
 Font: modern (Helvetica, as before) or classic (Times, a serif). The PDF code asks for its fonts here when it builds
@@ -158,8 +158,8 @@ def logo_mark_image():
 
 
 def no_logo_mark():
-    """A flowable that takes nothing and keeps the logo watermark off the page it's on (the title, About us and Next
-    steps pages: they carry the logo already)."""
+    """A flowable that takes nothing and keeps the logo watermark off the page it's on (the presentation title page:
+    it carries the logo big already)."""
     from reportlab.platypus import Flowable
 
     class NoLogoMark(Flowable):
@@ -181,7 +181,7 @@ def logo_canvas_class(image, base=None):
 
     class LogoMarkCanvas(base):
         def showPage(self):
-            if getattr(self, '_no_logo_mark', False):       # a presentation page (NoLogoMark on it): left clean
+            if getattr(self, '_no_logo_mark', False):       # the title page (NoLogoMark on it): left clean
                 self._no_logo_mark = False
                 super().showPage()
                 return

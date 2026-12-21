@@ -225,8 +225,8 @@ pres_plain = images(admin, f'/projects/{mine}/pdf/customer')
 admin.post('/admin/settings', data={'section': 'documents', 'pdf_logo_mark': ['0', '1']})
 with app.app_context():
     _pres.set_enabled(False); db.session.commit()
-ok('… not on the title page (presentation pages keep clean), on the pages after it',
-   len(pres_off) == len(pres_plain) and pres_off[0] == pres_plain[0] and all(a == b + 1 for a, b in zip(pres_off[1:-1], pres_plain[1:-1])))
+ok('… not on the title page, on every page after it (About us and Next steps too)',
+   len(pres_off) == len(pres_plain) and pres_off[0] == pres_plain[0] and all(a == b + 1 for a, b in zip(pres_off[1:], pres_plain[1:])))
 admin.post('/admin/settings', data={'section': 'documents', 'pdf_logo_mark': ['0']})
 ok('… off again: none', images(admin, f'/projects/{mine}/pdf/customer') == before_admin)
 with app.app_context():
