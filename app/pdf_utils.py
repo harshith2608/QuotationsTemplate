@@ -86,7 +86,8 @@ def _money(value, dp=2):
 def _build(doc, elements, quote=None):
     """Build the PDF, adding the demo notice and watermark on every page when DEMO_MODE is on, in black & white when the
     business chose it (app/pdf_look.py). A quotation's (`quote`: its project) gets the logo watermark when the business
-    turned it on, unless it's an employee's still waiting for approval (that one is marked Draft instead)."""
+    turned it on, unless it's an employee's still waiting for approval (that one is marked Draft instead), and the
+    contact footer from page 2 on when they turned that on (app/pdf_footer.py)."""
     from .demo import demo_enabled, demo_notice_flowable, watermark_canvas_class
     from . import pdf_look
     if demo_enabled():
@@ -102,6 +103,13 @@ def _build(doc, elements, quote=None):
         from .branding import get_brand
         base = pdf_look.border_canvas_class(pdf_look.border(), pdf_look.border_on() == pdf_look.EVERY,
                                             _c.HexColor(_ink(get_brand()['primary'])), base)
+    if quote is not None:
+        from . import pdf_footer                     # the firm's Instagram, WhatsApp and email, from page 2 on
+        parts = pdf_footer.items(getattr(quote, 'id', None))
+        if parts:
+            from reportlab.lib import colors as _c
+            from .branding import get_brand
+            base = pdf_footer.canvas_class(parts, _c.HexColor(_ink(get_brand()['primary'])), base)
     canvas = pdf_look.canvas_class(base)
     if canvas:
         doc.build(elements, canvasmaker=canvas)

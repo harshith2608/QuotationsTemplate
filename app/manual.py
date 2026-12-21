@@ -186,6 +186,16 @@ ARTICLES = [
                 'Turn on Your logo as a watermark to put your logo, faint, in the middle of every page of your quotation PDFs (not the title, About us and Next steps pages). '
                 'An employee\'s quotation gets it once you approve it.',
                 'Save and open a quotation PDF to see it.']),
+    dict(id='pdf-footer', title='Your Instagram, WhatsApp, email and website at the bottom of the PDF', link='admin.settings',
+         admin=True, tab='documents',
+         summary='A contact line at the foot of every page of your quotation PDFs except the first; each one opens when your customer taps it.',
+         tags='footer bottom contact instagram whatsapp email website social handle pdf every page links',
+         steps=['Open Admin → Settings → Quotation PDFs → Footer with your contacts.',
+                'Switch it on and type your Instagram (like @yourfirm), WhatsApp number, email and website. Leave WhatsApp or email '
+                'empty to use the ones from Company; leave the website empty if you don\'t have one.',
+                'Save. From page 2 on, every page of your quotation PDFs ends with them, centred under a thin line (not invoices). '
+                'Your customer can tap each one to open your Instagram, a WhatsApp chat, an email or your website.',
+                'A quotation from another of your companies shows that company\'s phone and email instead.']),
     dict(id='front-page', title='Your own designed front page on every quotation', link='admin.settings', admin=True, tab='documents',
          summary='Upload your own designed page once: it prints as page 1 of every quotation PDF, your customer\'s details and the rest from page 2.',
          tags='front page first page cover own design canva image brochure fixed every quotation pdf upload',

@@ -483,6 +483,35 @@
       <div class="text-end mt-2"><button type="submit" name="back_to" value="pdfLook" class="btn btn-sm btn-primary ki-btn-primary"><i class="bi bi-check-circle me-1"></i>Save</button></div>
     </div>
   </div>
+  {% if pdf_footer %}
+  <div class="card shadow-sm border-0 mb-3" id="pdfFooter">
+    <div class="card-header ki-card-header"><i class="bi bi-person-lines-fill me-2"></i>Footer with your contacts</div>
+    <div class="card-body">
+      <div class="form-check form-switch mb-2">
+        <input type="hidden" name="pdf_footer" value="0">
+        <input class="form-check-input" type="checkbox" role="switch" name="pdf_footer" id="pdf_footer" value="1" {{ 'checked' if pdf_footer.on }}>
+        <label class="form-check-label" for="pdf_footer">Put your <strong>Instagram, WhatsApp, email and website</strong> at the bottom of every page, except the first</label>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-6 col-lg-3"><label class="form-label small fw-semibold mb-1" for="pdf_footer_instagram"><i class="bi bi-instagram me-1"></i>Instagram</label>
+          <input class="form-control" id="pdf_footer_instagram" name="pdf_footer_instagram" maxlength="80" value="{{ pdf_footer.instagram }}" placeholder="@yourfirm"></div>
+        <div class="col-md-6 col-lg-3"><label class="form-label small fw-semibold mb-1" for="pdf_footer_whatsapp"><i class="bi bi-whatsapp me-1"></i>WhatsApp</label>
+          <input class="form-control" id="pdf_footer_whatsapp" name="pdf_footer_whatsapp" maxlength="80" value="{{ pdf_footer.whatsapp }}" inputmode="tel"
+                 placeholder="{{ pdf_footer.company_phone or '+91 98480 12345' }}"></div>
+        <div class="col-md-6 col-lg-3"><label class="form-label small fw-semibold mb-1" for="pdf_footer_email"><i class="bi bi-envelope me-1"></i>Email</label>
+          <input class="form-control" id="pdf_footer_email" name="pdf_footer_email" maxlength="80" value="{{ pdf_footer.email }}" type="email"
+                 placeholder="{{ pdf_footer.company_email or 'hello@yourfirm.com' }}"></div>
+        <div class="col-md-6 col-lg-3"><label class="form-label small fw-semibold mb-1" for="pdf_footer_website"><i class="bi bi-globe me-1"></i>Website</label>
+          <input class="form-control" id="pdf_footer_website" name="pdf_footer_website" maxlength="80" value="{{ pdf_footer.website }}" inputmode="url"
+                 placeholder="www.yourfirm.com"></div>
+      </div>
+      <div class="form-text mt-2">Leave WhatsApp or email empty to use the one from Company; leave a box empty with nothing
+        in Company and it's left out (no website: just leave it empty). On your quotation PDFs (not invoices), centred under a thin line, and each one opens
+        when your customer taps it (Instagram, a WhatsApp chat, an email, your website).</div>
+      <div class="text-end mt-2"><button type="submit" name="back_to" value="pdfFooter" class="btn btn-sm btn-primary ki-btn-primary"><i class="bi bi-check-circle me-1"></i>Save</button></div>
+    </div>
+  </div>
+  {% endif %}
   {% if presentation %}
   <div class="card shadow-sm border-0 mb-3" id="presentation">
     <div class="card-header ki-card-header"><i class="bi bi-journal-richtext me-2"></i>Presentation pages</div>
