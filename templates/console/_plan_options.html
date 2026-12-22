@@ -1,0 +1,4 @@
+{# The <option>s of a plan picker: every plan on sale in console → Pricing by level, then the ones switched off there #}
+{% for heading, plans in plan_groups %}<optgroup label="{{ heading }}">{% for k, price in plans %}
+<option value="{{ k }}" data-price="{{ price }}" {% if k == '1y' %}selected{% endif %}>{{ k|plan_short }} · ₹{{ price|inr(0) }}</option>{% endfor %}
+</optgroup>{% endfor %}

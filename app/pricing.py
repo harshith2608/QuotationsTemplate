@@ -92,6 +92,16 @@ def offered(data=None, ai=None, level=None):
     return [k for k in ALL if data['plans'][k]['on'] and (level is None or tier(k) == level)]
 
 
+def console_groups(data=None):
+    """For the console's plan pickers: [(heading, [(key, price)])], the plans on sale by level, then the ones switched
+    off in Pricing (the operator can still sell one to a business that asks)."""
+    data = data or load()
+    price = lambda k: data['plans'][k]['price']
+    groups = [(name, [(k, price(k)) for k in offered(data, level=suffix)]) for suffix, name in TIERS.items()]
+    groups.append(('Switched off in Pricing', [(k, price(k)) for k in ALL if not data['plans'][k]['on']]))
+    return [g for g in groups if g[1]]
+
+
 def length(key):
     return key.removesuffix(tier(key))
 
