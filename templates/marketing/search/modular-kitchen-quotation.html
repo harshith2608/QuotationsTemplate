@@ -1,0 +1,45 @@
+{% extends "marketing/search/_page.html" %}
+{% block title %}Modular Kitchen Quotation: Example and App | {{ product }}{% endblock %}
+{% block description %}A worked modular kitchen quotation with cabinets, hardware, countertop and GST, how to measure an L-shaped kitchen, and an app to make yours on your phone.{% endblock %}
+{% block eyebrow %}For modular kitchen makers{% endblock %}
+{% block h1 %}Make a modular kitchen quotation in minutes{% endblock %}
+{% block lede %}Price cabinets by area, countertops by running length and hardware by piece, all on one quotation. {{ product }} does the sums and makes the PDF with your logo.{% endblock %}
+{% block body %}
+{% import "marketing/search/_example.html" as ex with context %}
+<section class="sp"><div class="wrap sp-split">
+  <div class="sp-text">
+    <h2>What to include in a kitchen quotation</h2>
+    <ul>
+      <li><strong>Base, wall and tall units, and lofts</strong>, each on its own line, because their rates differ.</li>
+      <li><strong>The board and the shutter finish</strong>, for example BWP plywood with acrylic shutters. This is what customers compare between two quotations.</li>
+      <li><strong>Hardware by piece:</strong> tandem drawers, corner units, bottle pull-outs. Name the brand if you've agreed on one.</li>
+      <li><strong>Countertop and wall tiles</strong>, or a clear note that they are not included.</li>
+      <li><strong>What's extra:</strong> appliances, sink, plumbing, electrical points and any civil work.</li>
+    </ul>
+    <h2>How to measure for it</h2>
+    <ul>
+      <li>Area of a run of cabinets = its length × its height. In the example, base units of 4,200 × 850 mm are 38.43 sqft.</li>
+      <li>In an L or U-shaped kitchen, count each corner once. Measure one side to the wall, and the other from the edge of the first side's cabinets.</li>
+      <li>Say whether the height includes the skirting, so your quotation and the final bill agree.</li>
+      <li>Leave out the spaces for the fridge, the oven and the chimney.</li>
+    </ul>
+    <h2>One kitchen, two prices</h2>
+    <p>Customers often ask what the same kitchen costs in laminate and in acrylic. In {{ product }}, you set up finishes and boards as options with their extra cost. Pick another one and the rate changes by itself.</p>
+  </div>
+  {{ ex.example('L-shaped kitchen', 'Made-up sizes and rates, to show the layout. In ' ~ product ~ ' you use your own rates and your own unit.') }}
+</div></section>
+<section class="sp"><div class="wrap sp-wide">
+  <h2>How {{ product }} helps</h2>
+  <div class="features">
+    <div class="feature"><span class="tag">Template</span><h3>Start with your usual kitchen</h3><p>Save its units, hardware and countertop once. For the next customer, only the sizes change.</p></div>
+    <div class="feature"><span class="tag">Units</span><h3>mm, cm, inches or feet</h3><p>Type sizes the way you measure them. The area is worked out for you, in sqft or sq m.</p></div>
+    <div class="feature"><span class="tag">Approval</span><h3>The customer accepts online</h3><p>Send a link on WhatsApp. They read the quotation, download the PDF and tap Accept or ask for changes.</p></div>
+  </div>
+</div></section>
+{% endblock %}
+{% block faq %}
+<details><summary>Should I quote a kitchen per sqft or per running foot?</summary><p>Both are common. Per sqft is clearer when heights differ, because wall units, tall units and lofts are measured the same way. Per running foot is quicker for a first idea of the price. You can use both units in {{ product }}, even on the same quotation.</p></details>
+<details><summary>Can I quote only a kitchen, without the rest of the home?</summary><p>Yes. A quotation can have one room or many.</p></details>
+<details><summary>Does {{ product }} draw the kitchen in 3D?</summary><p>No. It makes quotations, invoices and payment records. Use your design software for the 3D views.</p></details>
+{% endblock %}
+{% block final_title %}Make your next kitchen quotation in {{ product }}{% endblock %}

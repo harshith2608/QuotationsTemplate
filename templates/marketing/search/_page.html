@@ -1,0 +1,63 @@
+{#- Shared parts of the pages for people searching Google (app/search_pages.py). -#}
+{% extends "marketing/_base.html" %}
+{% block canonical %}{{ url_for('marketing.search_page', slug=slug, _external=True) }}{% endblock %}
+{% block og_title %}{{ self.title() }}{% endblock %}
+{% block og_description %}{{ self.description() }}{% endblock %}
+
+{% macro buttons() %}
+<a class="btn btn-primary" href="{{ url_for('marketing.free_trial') }}" data-trial>{{ 'Connect with us' if call_back else 'Start your 7-day free trial' }}</a>
+{% if demo_mode %}<a class="btn btn-ghost" href="{{ url_for('demo.start') }}" rel="nofollow" data-demo>Try the live demo</a>{% endif %}
+{% endmacro %}
+
+{% block content %}
+<style>
+.sp-hero { padding-block: 56px 44px; }
+.sp-hero h1 { font-size: clamp(2.1rem, 4.6vw, 3.3rem); font-weight: 800; margin-top: .8rem; max-width: 20ch; }
+.sp-hero .lede { margin-top: 1.1rem; font-size: 1.13rem; color: var(--muted); max-width: 60ch; }
+.sp-ctas { margin-top: 1.6rem; display: flex; flex-wrap: wrap; gap: .75rem; }
+.sp section, section.sp { padding-block: 0 64px; }
+.sp-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: start; }
+.sp-text h2, .sp-wide h2 { font-size: clamp(1.5rem, 2.8vw, 2.05rem); font-weight: 800; }
+.sp-text h2:not(:first-child) { margin-top: 2.2rem; }
+.sp-text p, .sp-wide > p { margin-top: .8rem; color: var(--muted); max-width: 65ch; }
+.sp-text ul, .sp-text ol { margin: .9rem 0 0; padding-left: 1.2rem; display: grid; gap: .55rem; color: var(--muted); max-width: 65ch; }
+.sp-text li strong, .sp-text p strong { color: var(--ink); }
+.sp a:not(.btn) { color: var(--pine); }
+.sp .final a:not(.btn) { color: inherit; font-family: var(--mono); }
+.sp .features { margin-top: 28px; }
+.sample-quote .qc-room { display: flex; justify-content: space-between; gap: 1rem; }
+.sq-sums { margin: 0; padding: 12px 20px; font-size: .95rem; }
+.sq-sums div { display: flex; justify-content: space-between; padding: .2rem 0; }
+.sq-sums dt { color: var(--muted); } .sq-sums dd { margin: 0; font-weight: 600; }
+.sp .faq { margin-top: 24px; }
+@media (max-width: 860px) { .sp-split { grid-template-columns: minmax(0, 1fr); gap: 36px; } }
+@media (max-width: 520px) { .sp-ctas .btn { flex: 1 1 100%; justify-content: center; } }
+</style>
+<section class="sp-hero">
+  <div class="wrap">
+    <p class="eyebrow">{% block eyebrow %}{% endblock %}</p>
+    <h1>{% block h1 %}{% endblock %}</h1>
+    <p class="lede">{% block lede %}{% endblock %}</p>
+    <div class="sp-ctas">{% block hero_buttons %}{{ buttons() }}{% endblock %}</div>
+  </div>
+</section>
+{% block body %}{% endblock %}
+<section class="sp"><div class="wrap sp-wide">
+  <h2>Common questions</h2>
+  <div class="faq">{% block faq %}{% endblock %}
+    <details><summary>What does {{ product }} cost?</summary><p>There's a free 7-day trial with no payment details needed.
+      After that, plans start at {{ plan_names[plans_shown[0]][1] }} ({{ plan_names[plans_shown[0]][0] }}) for your whole team, with no
+      charge per user. <a href="{{ home_url }}#pricing">See all plans</a>.</p></details>
+  </div>
+</div></section>
+<section class="sp"><div class="wrap">
+  <div class="final">
+    <div><h2>{% block final_title %}Make your next quotation in {{ product }}{% endblock %}</h2>
+      <p>{% if call_back %}Tell us a little about you and we'll call to show you {{ product }} on one of your own jobs. Then use it free for 7 days.{% else %}Use it free for 7 days on your own jobs. No payment details needed.{% endif %}</p></div>
+    <div class="actions">
+      <a class="btn btn-primary" href="{{ url_for('marketing.free_trial') }}" data-trial>{{ 'Connect with us' if call_back else 'Start your free trial' }}</a>
+      <div class="contact-line"><span>Or message us:</span><a href="https://wa.me/{{ wa_number }}" target="_blank" rel="noopener" data-cta>{{ wa_display }}</a></div>
+    </div>
+  </div>
+</div></section>
+{% endblock %}

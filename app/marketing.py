@@ -38,6 +38,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import undefer
 from flask import Blueprint, Response, abort, current_app, jsonify, redirect, render_template, request, url_for
 
+from . import search_pages
 from .numbers import inr
 
 marketing_bp = Blueprint('marketing', __name__)
@@ -84,7 +85,7 @@ def _context():
         google_ads_conversion=google_conv if re.fullmatch(r'AW-\d+/[\w-]+', google_conv) else '',
         privacy_url=_env('MARKETING_PRIVACY_URL') or url_for('marketing.privacy'),
         terms_url=_env('MARKETING_TERMS_URL') or url_for('marketing.terms'),
-        home_url=url_for('main.index'),
+        home_url=url_for('main.index'), search_pages=search_pages.PAGES,
         year=datetime.utcnow().year,
         demo_video=youtube_id(_env('MARKETING_DEMO_VIDEO', 'cJgZoWVaB80')) or 'cJgZoWVaB80',
         has_tutorials=bool(tutorials()),
@@ -190,7 +191,7 @@ def tutorials():
 # (bots trying /wp-login.php, /.env…) gets a plain 404 that doesn't read the database (not_found_page).
 CDN_SECONDS = 3600
 CDN_PAGES = {'main.index', 'marketing.landing', 'marketing.tutorials_page', 'marketing.privacy', 'marketing.terms',
-             'marketing.free_trial'}
+             'marketing.free_trial', 'marketing.search_page', 'marketing.sitemap', 'marketing.robots'}
 
 
 def cache_public_page(response):
@@ -208,7 +209,7 @@ def cache_public_page(response):
 # are the same whatever the query says (the trial form reads utm_ in the browser), so such a request is answered
 # with the CDN's copy of the plain address instead (fetched over HTTPS: a cache hit, no database).
 QUERY_FREE_PAGES = {'main.index', 'marketing.landing', 'marketing.tutorials_page', 'marketing.privacy',
-                    'marketing.terms'}
+                    'marketing.terms', 'marketing.search_page'}
 CDN_COPY_HEADER = 'X-QR-Cdn-Copy'
 CDN_COPY_TIMEOUT = 4
 
@@ -263,6 +264,20 @@ def cdn_session_interface():
     return CdnSessionInterface()
 
 
+# ── Search engines ──────────────────────────────────────────────────────────────────────────────────────────────
+# The website shares its address with the live demo, whose quotations (made by any visitor) had got into Google. Only
+# the public pages may be listed: everything else says noindex. robots.txt must not block those addresses: a search
+# engine has to open a page to see its noindex.
+SEARCHABLE = CDN_PAGES | {'main.favicon'}
+
+
+def keep_out_of_search(response):
+    """after_request hook (website only): the demo's pages, sign-in and so on stay out of search engines."""
+    if marketing_enabled() and request.endpoint not in SEARCHABLE:
+        response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return response
+
+
 NOT_FOUND_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Page not found</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:4rem 1rem;
@@ -298,6 +313,37 @@ def tutorials_page():
     if not marketing_enabled() or not tutorials():
         abort(404)
     return render_template('marketing/tutorials.html', videos=tutorials(), **_context())
+
+
+@marketing_bp.route(f"/<any({', '.join(repr(k) for k in search_pages.PAGES)}):slug>")
+def search_page(slug):
+    """The pages for people searching Google (app/search_pages.py)."""
+    if not marketing_enabled():
+        abort(404)
+    return render_template(f'marketing/search/{slug}.html', slug=slug,
+                           sample=search_pages.sample(search_pages.SAMPLES[slug]),
+                           sample_pdf=search_pages.SAMPLE_PDF, **_context())
+
+
+@marketing_bp.route('/robots.txt')
+def robots():
+    if not marketing_enabled():
+        abort(404)
+    return Response(f"User-agent: *\nDisallow:\n\nSitemap: {url_for('marketing.sitemap', _external=True)}\n",
+                    mimetype='text/plain')
+
+
+@marketing_bp.route('/sitemap.xml')
+def sitemap():
+    if not marketing_enabled():
+        abort(404)
+    urls = [url_for('main.index', _external=True)]
+    urls += [url_for('marketing.search_page', slug=k, _external=True) for k in search_pages.PAGES]
+    urls += [url_for(e, _external=True) for e in
+             (['marketing.tutorials_page'] if tutorials() else []) + ['marketing.free_trial', 'marketing.privacy', 'marketing.terms']]
+    body = ''.join(f'  <url><loc>{u}</loc></url>\n' for u in urls)
+    return Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                    f'{body}</urlset>\n', mimetype='application/xml')
 
 
 @marketing_bp.route('/privacy')

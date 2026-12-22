@@ -10,8 +10,8 @@
 <title>{% block title %}{{ product }} – Quotation app for interior designers{% endblock %}</title>
 <meta name="description" content="{% block description %}Measure rooms in feet & inches, mm or cm on your phone, apply your rates and send a branded PDF quotation on WhatsApp in minutes.{% endblock %}">
 <link rel="canonical" href="{% block canonical %}{{ url_for('main.index', _external=True) }}{% endblock %}">
-<meta property="og:title" content="{{ product }} – Send the quote before you leave the site">
-<meta property="og:description" content="Quotation app for interior designers and modular furniture firms in India.">
+<meta property="og:title" content="{% block og_title %}{{ product }} – Send the quote before you leave the site{% endblock %}">
+<meta property="og:description" content="{% block og_description %}Quotation app for interior designers and modular furniture firms in India.{% endblock %}">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#1f4d3f">
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='brand/quoteroom-icon.svg') }}">
@@ -279,7 +279,8 @@ section { padding-block: 80px; }
 
 footer { padding-block: 40px 56px; color: var(--muted); font-size: .88rem; }
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
-footer nav { display: flex; gap: 1.2rem; }
+footer nav { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; }
+footer .guides { flex-basis: 100%; padding-bottom: .6rem; border-bottom: 1px solid var(--line); }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
@@ -392,6 +393,7 @@ footer nav { display: flex; gap: 1.2rem; }
 
 <footer>
   <div class="wrap">
+    <nav class="guides" aria-label="Guides">{% for k, name in search_pages.items() %}<a href="{{ url_for('marketing.search_page', slug=k) }}">{{ name }}</a>{% endfor %}</nav>
     <span>© {{ year }} {{ legal_name }}</span>
     <nav aria-label="Legal">{% if has_tutorials %}<a href="{{ url_for('marketing.tutorials_page') }}">Tutorials</a>{% endif %}<a href="{{ privacy_url }}">Privacy policy</a><a href="{{ terms_url }}">Terms of service</a></nav>
     {% if tracking %}

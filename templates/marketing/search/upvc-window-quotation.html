@@ -1,0 +1,41 @@
+{% extends "marketing/search/_page.html" %}
+{% block title %}uPVC Window Quotation: Example and App | {{ product }}{% endblock %}
+{% block description %}A worked uPVC window and door quotation by area, with glass, mosquito mesh and GST, a checklist of what to include, and an app to make yours at the site.{% endblock %}
+{% block eyebrow %}For uPVC window &amp; door fabricators{% endblock %}
+{% block h1 %}Make a uPVC window quotation at the site{% endblock %}
+{% block lede %}Type each opening's width, height and number of pieces. {{ product }} works out the area, applies your rate for that type of window and sends a PDF with your logo.{% endblock %}
+{% block body %}
+{% import "marketing/search/_example.html" as ex with context %}
+<section class="sp"><div class="wrap sp-split">
+  <div class="sp-text">
+    <h2>What to include in a window quotation</h2>
+    <ul>
+      <li><strong>The type of each opening:</strong> sliding with 2 or 3 tracks, casement, fixed or ventilator.</li>
+      <li><strong>Size and number of pieces</strong>, room by room, so the customer can check each window.</li>
+      <li><strong>The glass:</strong> its thickness, and whether it is clear, toughened or double-glazed.</li>
+      <li><strong>Mesh, grill, handles and locks:</strong> say which are included in the rate.</li>
+      <li><strong>The profile:</strong> its brand, series and colour. This often explains the difference between two quotations.</li>
+      <li><strong>Site work:</strong> removing old frames, sealing, transport and scaffolding, if you charge for them.</li>
+    </ul>
+    <h2>How the area is worked out</h2>
+    <p>Area = width × height × number of pieces. Two windows of 1,800 × 1,200 mm come to 4.32 sq m, or 46.50 sqft.</p>
+    <p>To change a rate between units: 1 sq m is 10.764 sqft. A rate of ₹650 per sqft is about ₹6,997 per sq m.</p>
+    <p>If you charge a minimum area for very small windows, write it on the quotation. Otherwise the customer's own sum won't match yours.</p>
+  </div>
+  {{ ex.example('Windows & doors for a 2 BHK', 'Made-up sizes and rates, to show the layout. In ' ~ product ~ ' you use your own rates and your own unit.') }}
+</div></section>
+<section class="sp"><div class="wrap sp-wide">
+  <h2>How {{ product }} helps</h2>
+  <div class="features">
+    <div class="feature"><span class="tag">Ready to edit</span><h3>Window items to begin with</h3><p>Choose uPVC as your business and pick from common windows, doors and extras. Then put in your own rates.</p></div>
+    <div class="feature"><span class="tag">Pieces</span><h3>Identical windows on one line</h3><p>Type the size once and the number of pieces. The area and the amount are multiplied for you.</p></div>
+    <div class="feature"><span class="tag">Payments</span><h3>From quotation to final payment</h3><p>Make the GST invoice from the quotation, record the advance and send a reminder for the balance.</p></div>
+  </div>
+</div></section>
+{% endblock %}
+{% block faq %}
+<details><summary>Can I quote in mm and charge per sqft?</summary><p>Yes. Choose the unit for sizes and the unit for areas separately: for example, sizes in mm and rates per sqft or per sq m.</p></details>
+<details><summary>Does {{ product }} make a profile cutting list for windows?</summary><p>No. It makes the quotation, the invoice and the payment records. For cutting and glass sizes, keep using your fabrication software or your own method.</p></details>
+<details><summary>Can I use it for aluminium and glass work too?</summary><p>Yes. Partitions, railings, mirrors and shower enclosures can be priced by area, running length or piece on the same quotation.</p></details>
+{% endblock %}
+{% block final_title %}Make your next window quotation in {{ product }}{% endblock %}

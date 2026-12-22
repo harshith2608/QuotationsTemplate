@@ -1,0 +1,22 @@
+{#- The worked example on the search pages: every section's lines, then the totals (app/search_pages.py). -#}
+{% macro qty(l) %}{{ '%.2f'|format(l.quantity) if l.size else l.quantity|inr(0) }} {{ l.unit }}{% endmacro %}
+
+{# A worked example: every section's lines, then the totals #}
+{% macro example(title, note) %}
+<div class="quote-card sample-quote">
+  <div class="qc-head"><h3>{{ title }}</h3><span class="eyebrow">Example</span></div>
+  {% for s in sample.sections %}
+  <div class="qc-room"><span>{{ s.name }}</span><span>₹{{ s.total|inr(0) }}</span></div>
+  <ul class="qc-items">
+    {% for l in s.lines %}
+    <li><span class="name">{{ l.name }}</span><span class="amt mono">₹{{ l.amount|inr(0) }}</span>
+      <span class="meta">{{ l.description }}<br><span class="mono">{% if l.size %}{{ l.size }} = {% endif %}{{ qty(l) }} at ₹{{ l.rate|inr(0) }}</span></span></li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+  <dl class="sq-sums"><div><dt>Subtotal</dt><dd class="mono">₹{{ sample.subtotal|inr(0) }}</dd></div>
+    <div><dt>GST at {{ sample.gst_rate }}%</dt><dd class="mono">₹{{ sample.gst|inr(0) }}</dd></div></dl>
+  <div class="qc-total"><span class="label">Total</span><span class="value mono">₹{{ sample.total|inr(0) }}</span></div>
+  <p class="qc-note">{{ note }}</p>
+</div>
+{% endmacro %}

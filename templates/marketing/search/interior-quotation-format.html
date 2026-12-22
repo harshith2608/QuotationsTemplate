@@ -1,0 +1,53 @@
+{% extends "marketing/search/_page.html" %}
+{% block title %}Interior Quotation Format: Free 2 BHK Sample PDF | {{ product }}{% endblock %}
+{% block description %}What an interior quotation should include, a full 2 BHK example with sizes, rates and GST, payment terms you can adapt, and a free sample PDF to download.{% endblock %}
+{% block eyebrow %}Free sample PDF{% endblock %}
+{% block h1 %}Interior quotation format, with a 2 BHK example{% endblock %}
+{% block lede %}What to put in an interior quotation, in what order, and a complete example to copy from. Download the sample PDF free: no sign-up.{% endblock %}
+{% block hero_buttons %}
+<a class="btn btn-primary" href="{{ asset_url(sample_pdf) }}" download="Interior quotation format - 2 BHK sample.pdf">Download the sample PDF</a>
+<a class="btn btn-ghost" href="{{ url_for('marketing.free_trial') }}" data-trial>Make your own in {{ product }}</a>
+{% endblock %}
+{% block body %}
+{% import "marketing/search/_example.html" as ex with context %}
+<section class="sp"><div class="wrap sp-split">
+  <div class="sp-text">
+    <h2>The format, part by part</h2>
+    <ol>
+      <li><strong>Your details:</strong> company name, logo, address, phone and GSTIN if you have one.</li>
+      <li><strong>Quotation number and date.</strong> When you send a changed version, mark it as a revision so nobody works from the old one.</li>
+      <li><strong>Customer details:</strong> name, phone and the site's address.</li>
+      <li><strong>The work, room by room.</strong> For each item: what it is, the material, its size, the quantity, the rate and the amount.</li>
+      <li><strong>Room totals, subtotal, discount, GST and the final total.</strong></li>
+      <li><strong>Material specifications:</strong> the board, the finish and the hardware.</li>
+      <li><strong>Payment terms:</strong> how much, and at which stage.</li>
+      <li><strong>Time to complete</strong>, and from which day it is counted.</li>
+      <li><strong>What isn't included</strong>, and how long the price is valid.</li>
+    </ol>
+    <h2>Payment terms you can adapt</h2>
+    <ul>
+      <li>10% on booking</li>
+      <li>50% before the carpentry starts</li>
+      <li>30% when the carpentry is done</li>
+      <li>10% at handover</li>
+    </ul>
+    <p>Tie each payment to something the customer can see at the site. It avoids arguments about when it is due.</p>
+    <h2>Five mistakes that cost money</h2>
+    <ul>
+      <li><strong>"Wardrobe – ₹98,000" with no size.</strong> When the size changes, you can't show why the price does.</li>
+      <li><strong>No board or finish named.</strong> The customer compares your plywood with someone else's particle board.</li>
+      <li><strong>GST not mentioned.</strong> Show it on its own line, or say clearly that it's extra. Ask your accountant which rate applies to your work.</li>
+      <li><strong>Extras left out.</strong> If appliances, civil changes or lights aren't included, write it down.</li>
+      <li><strong>No validity date.</strong> Board and hardware prices change. Thirty days is a common choice.</li>
+    </ul>
+    <h2>Make one like this with your own rates</h2>
+    <p>The sample PDF was made in {{ product }}. Add your logo and rates once, then type the sizes for each job: the areas, GST and totals are worked out for you, and the PDF is ready to send on WhatsApp. <a href="{{ url_for('marketing.search_page', slug='interior-quotation-software') }}">See how it works</a>.</p>
+  </div>
+  {{ ex.example('2 BHK interiors', 'Made-up names, sizes and rates, to show the layout. Not a price guide: use your own rates.') }}
+</div></section>
+{% endblock %}
+{% block faq %}
+<details><summary>Can I edit the sample PDF?</summary><p>The PDF shows the layout. To make your own version, copy its parts into Word or Excel, or make it in {{ product }} with your logo and rates.</p></details>
+<details><summary>Should I show the rate for each item?</summary><p>It's your choice. Showing rates builds trust and makes changes easier to explain. Some firms show only an amount for each item or room, so customers don't compare line by line. {{ product }} can do both.</p></details>
+<details><summary>What's the difference between an estimate and a quotation?</summary><p>An estimate is a rough price, often before measuring. A quotation gives the price for a listed scope after measuring, and says how long it is valid.</p></details>
+{% endblock %}
