@@ -87,20 +87,18 @@ def fake_get(url, headers):
             return json.dumps({'data': [{'date_start': f'{month}-01', 'campaign_name': 'QuoteRoom Campaign', 'spend': '1000.00', 'account_currency': 'INR'}],
                                'paging': {'cursors': {'after': 'x'}, 'next': 'more'}})
         return json.dumps({'data': [{'date_start': f'{month}-01', 'campaign_name': 'Second', 'spend': '500', 'account_currency': 'INR'}], 'paging': {'cursors': {'after': 'y'}}})
-    before = spends.month_start(spends.add_months(month, -12)).isoformat()
-    return '\n'.join(json.dumps(x) for x in [
-        {'ChargePeriodStart': f'{month}-01T08:00:00.000Z', 'ServiceName': 'Functions', 'BilledCost': '2.5', 'BillingCurrency': 'USD'},
-        {'ChargePeriodStart': f'{month}-01T08:00:00.000Z', 'ServiceName': 'Functions', 'BilledCost': 1.5, 'BillingCurrency': 'USD'},
-        {'ChargePeriodStart': f'{before}T08:00:00.000Z', 'ServiceName': 'Functions', 'BilledCost': 99, 'BillingCurrency': 'USD'}]) + '\n'
+    raise AssertionError('only Meta is read')
 real_get, spends._get = spends._get, fake_get
 ok('nothing connected: says how to connect Meta ads', 'META_ADS_TOKEN' in c.get('/spends').text)
-os.environ.update(META_ADS_TOKEN='tok-secret', META_ADS_ACCOUNT='act_123', VERCEL_TOKEN='v-secret', VERCEL_TEAM_ID='team_1')
+os.environ.update(META_ADS_TOKEN='tok-secret', META_ADS_ACCOUNT='act_123', VERCEL_TOKEN='v-secret')
+with app.app_context(), db.engine.begin() as conn:      # read before 23 Dec 2026, by the day
+    conn.execute(text("INSERT INTO public.console_spend_auto (source, month, name, currency, amount) VALUES ('vercel', :m, 'Pro', 'USD', 5.16)"), {'m': month})
 r = c.post('/spends/refresh', follow_redirects=True)
 with app.app_context():
     d = spends.by_month([month])[month]
 by = {x['name']: x['inr'] for x in d['rows']}
 ok('Meta: both pages of campaigns, plus 18% GST', by.get('Meta ads') == Decimal('1770') and d['meta'] == Decimal('1770'))
-ok('Vercel: lines added up, dollars to rupees, older days left out', by.get('Vercel') == Decimal('360'))
+ok('Vercel is not read, and what was read before no longer counts', 'Vercel' not in by)
 ok('the tokens go in the header, never in the address or on the page', all('secret' not in u for u, _ in calls) and 'tok-secret' not in r.text and 'v-secret' not in r.text)
 ok('read automatically: this month says so far, an earlier one does not', 'so far this month' in r.text
    and 'so far this month' not in c.get('/spends?month=' + spends.add_months(month, -1)).text)
@@ -115,7 +113,12 @@ with app.app_context():
 ok('…and Today says so', 'Spends not read' in c.get('/today').text)
 spends._get = fake_get; c.post('/spends/refresh')
 add(name='Vercel Pro', currency='USD', amount='20', every='month', category='hosting')
-ok('the same bill read and typed in: a warning', "Vercel is read automatically and also added by you" in flat(c.get('/spends')))
+with app.app_context():
+    ok('Vercel Pro typed in: the whole $20 in its month', next(x['inr'] for x in spends.by_month([month])[month]['rows'] if x['name'] == 'Vercel Pro') == Decimal('1800'))
+add(name='Meta ads December', amount='100', category='ads')
+ok('the same bill read and typed in: a warning', "Meta ads is read automatically and also added by you" in flat(c.get('/spends')))
+with app.app_context():
+    spends.delete(next(i['id'] for i in spends.items() if i['name'] == 'Meta ads December'))
 
 # Requests → trials → paid, by source
 with app.app_context():
@@ -175,7 +178,7 @@ with app.app_context():
 c.post('/today/telegram', data={'action': 'on'})
 r = c.get('/cron/tick', headers={'Authorization': 'Bearer cron-test'})
 ok('daily job: sends it and reads the spends', r.status_code == 200 and len(sent) == 1 and sent[0][0].startswith('Good morning')
-   and any('Renewals due: 1 (Soon Interiors)' in l for l in sent[0][1]) and r.get_json()['moved'].get('spends') == {'meta': 'ok', 'vercel': 'ok'})
+   and any('Renewals due: 1 (Soon Interiors)' in l for l in sent[0][1]) and r.get_json()['moved'].get('spends') == {'meta': 'ok'})
 c.post('/today/telegram', data={'action': 'off'})
 with app.app_context():
     ok('switched off again', insights.send_morning() is None)
