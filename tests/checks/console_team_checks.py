@@ -34,7 +34,7 @@ with le.connect() as conn:
 app = create_app('development'); app.config['WTF_CSRF_ENABLED'] = False
 owner = app.test_client()
 r = owner.post('/login', data={'password': 'console-pass-123', 'code': totp_code(SECRET, int(time.time() // 30))})
-ok('owner signs in as before (no username)', r.status_code == 302 and r.headers['Location'].endswith('/'))
+ok('owner signs in as before (no username), starting on Today', r.status_code == 302 and r.headers['Location'].endswith('/today'))
 ok('owner: Requests and Team in the menu', '/requests' in owner.get('/').text and '/team' in owner.get('/').text)
 sc = owner.get('/calls').text
 ok('Sales calls: a new request (no trial yet) at the top, above the trials, with the quick answers open',

@@ -1,0 +1,114 @@
+{% extends "console/_layout.html" %}
+{% block title %}Spends{% endblock %}
+{% block content %}
+<style>.sp td, .sp th { font-variant-numeric: tabular-nums; } .sp .num { text-align: right; white-space: nowrap; }
+  .sp form { margin: 0; } .sp .bill { gap: 6px; justify-content: flex-end; align-items: center; flex-wrap: nowrap; }
+  .sp .bill input[type=text] { width: 104px; min-height: 34px; text-align: right; }
+  #s-date { width: 100%; min-height: 44px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font: 1rem system-ui, sans-serif; }
+  @media (max-width: 560px) { .sp .bill { flex-wrap: wrap; max-width: 104px; margin-left: auto; } .sp .bill input[type=text] { width: 82px; padding: 4px 8px; } .sp .usual { white-space: normal; } .sp .wide { display: none; } } .chips { display: flex; flex-wrap: wrap; gap: 6px; }</style>
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="month" value="{{ month }}">{% endmacro %}
+{% macro money(n, cur) %}{{ currencies.get(cur, cur ~ ' ') }}{{ n|inr(2) if cur == 'INR' else '{:,.2f}'.format(n) }}{% endmacro %}
+{% set got = received.get(month, 0) %}
+<h1>Spends</h1>
+<p class="muted small">What QuoteRoom costs you, next to what it earns.</p>
+<form method="get" class="row" style="margin-bottom:12px"><div><label for="month">Month</label>
+  <select id="month" name="month" onchange="this.form.submit()">{% for x in months %}<option value="{{ x }}" {{ 'selected' if x == month }}>{{ month_start(x).strftime('%B %Y') }}</option>{% endfor %}
+  {% if month not in months %}<option value="{{ month }}" selected>{{ month_start(month).strftime('%B %Y') }}</option>{% endif %}</select></div></form>
+
+<div class="row" style="gap:12px">
+  <div class="card"><div class="muted small">Spent</div><div style="font-size:1.5rem;font-weight:700">₹{{ now.total|inr(0) }}</div></div>
+  <div class="card"><div class="muted small">Received</div><div style="font-size:1.5rem;font-weight:700">₹{{ got|inr(0) }}</div></div>
+  <div class="card"><div class="muted small">{{ 'Left' if got >= now.total else 'Short by' }}</div>
+    <div style="font-size:1.5rem;font-weight:700;color:var(--{{ 'good' if got >= now.total else 'bad' }})">₹{{ (got - now.total)|abs|inr(0) }}</div></div>
+</div>
+{% if now.categories %}<p class="small muted">{% for label, n in now.categories %}{{ label }} ₹{{ n|inr(0) }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+
+<h2>{{ month_start(month).strftime('%B %Y') }}</h2>
+<div class="card" style="overflow-x:auto;padding:4px 14px">
+<table class="sp">
+  <thead><tr><th>For</th><th class="num">Bill</th><th class="num">In rupees</th></tr></thead>
+  <tbody>
+  {% for r in now.rows %}
+  <tr>
+    <td><strong>{{ r.name }}</strong> <span class="muted small">{{ categories.get(r.category, r.category) }}{% if r.auto %} · read automatically{% endif %}{% if r.item and r.item.note %} · {{ r.item.note }}{% endif %}</span>
+      {% if r.auto and detail.get(r.auto) %}<details class="small"><summary>Details</summary>{% for n, cur, a in detail[r.auto] %}<div>{{ n }}: {{ money(a, cur) }}</div>{% endfor %}</details>{% endif %}</td>
+    <td class="num">{% if r.item and r.item.every == 'month' %}
+      <form method="post" action="{{ url_for('console.spends_action', action='bill') }}" class="row bill">{{ csrf() }}
+        <input type="hidden" name="id" value="{{ r.item.id }}">{{ currencies[r.currency] }}
+        <input type="text" name="amount" inputmode="decimal" value="{{ '%.2f'|format(r.amount) }}" aria-label="{{ r.name }}: this month's bill">
+        <button class="btn btn-sm">Save</button></form>{% if r.own %}<span class="muted small usual">usually {{ money(r.item.amount, r.currency) }}</span>{% endif %}
+      {% else %}{{ money(r.amount, r.currency) }}{% endif %}</td>
+    <td class="num"><strong>₹{{ r.inr|inr(0) }}</strong></td>
+  </tr>
+  {% else %}<tr><td colspan="3" class="muted">Nothing yet for this month. Add your bills below.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% if now.rows|selectattr('item')|list %}<p class="muted small">If a monthly bill was different this month, type the real amount and save. Other months don't change.</p>{% endif %}
+{% for label in twice %}<div class="card small" style="border-color:var(--warn);margin-top:8px">{{ label }} is read automatically and also added by you. Check that the same bill isn't counted twice.</div>{% endfor %}
+
+<h2>Add a spend</h2>
+<div class="card stack">
+  <div class="chips">{% for n, c, cur, e in ideas %}<button type="button" class="btn btn-sm" data-idea='{{ [n, c, cur, e]|tojson }}'>{{ n }}</button>{% endfor %}</div>
+  <form method="post" action="{{ url_for('console.spends_action', action='add') }}" class="row" id="add">{{ csrf() }}
+    <div class="grow"><label for="s-name">For</label><input id="s-name" type="text" name="name" maxlength="80" required></div>
+    <div><label for="s-cur">Currency</label><select id="s-cur" name="currency">{% for k, sign in currencies.items() %}<option value="{{ k }}">{{ sign }} {{ k }}</option>{% endfor %}</select></div>
+    <div style="width:130px"><label for="s-amount">Amount</label><input id="s-amount" type="text" name="amount" inputmode="decimal" required></div>
+    <div><label for="s-every">Paid</label><select id="s-every" name="every">{% for k, l in every.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+    <div><label for="s-cat">Type</label><select id="s-cat" name="category">{% for k, l in categories.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+    <div><label for="s-date">Paid on, or since</label><input id="s-date" type="date" name="starts_on" value="{{ today.isoformat() }}" required></div>
+    <div class="grow"><label for="s-note">Note (optional)</label><input id="s-note" type="text" name="note" maxlength="200"></div>
+    <button class="btn btn-primary">Add</button>
+  </form>
+</div>
+
+<h2>Last 12 months</h2>
+<div class="card" style="overflow-x:auto;padding:4px 14px"><table class="sp">
+  <thead><tr><th>Month</th><th class="num">Spent</th><th class="num wide">of that, ads</th><th class="num">Received</th><th class="num">Left</th></tr></thead>
+  <tbody>{% for x in months %}{% set r = received.get(x, 0) %}{% set left = r - data[x].total %}<tr>
+    <td><a href="{{ url_for('console.spends_page', month=x) }}">{{ month_start(x).strftime('%b %Y') }}</a></td>
+    <td class="num">₹{{ data[x].total|inr(0) }}</td><td class="num wide">₹{{ data[x].ads|inr(0) }}</td><td class="num">₹{{ r|inr(0) }}</td>
+    <td class="num" style="color:var(--{{ 'good' if left >= 0 else 'bad' }})">{{ '−' if left < 0 }}₹{{ left|abs|inr(0) }}</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="muted small">Received is less refunds. Razorpay's fees aren't taken off unless you add them as a spend.</p>
+
+{% if items %}
+<h2>Everything you added</h2>
+<div class="card" style="overflow-x:auto;padding:4px 14px"><table class="sp"><tbody>
+  {% for i in items %}<tr>
+    <td><strong>{{ i.name }}</strong><div class="muted small">{{ every[i.every] }} · {{ 'on' if i.every == 'once' else 'since' }} {{ i.starts_on.strftime('%d %b %Y') }}{% if i.ends_on %} · stopped {{ i.ends_on.strftime('%b %Y') }}{% endif %}</div></td>
+    <td class="num">{{ money(i.amount, i.currency) }}</td>
+    <td class="num"><div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">
+      {% if i.every != 'once' %}<form method="post" action="{{ url_for('console.spends_action', action='resume' if i.ends_on else 'stop') }}">{{ csrf() }}<input type="hidden" name="id" value="{{ i.id }}"><button class="btn btn-sm">{{ 'Start again' if i.ends_on else 'Stop' }}</button></form>{% endif %}
+      <form method="post" action="{{ url_for('console.spends_action', action='delete') }}" data-confirm="Delete {{ i.name }} from every month, past ones too?{{ ' To end it but keep past months, use Stop.' if i.every != 'once' }}">{{ csrf() }}<input type="hidden" name="id" value="{{ i.id }}"><button class="btn btn-sm btn-danger">Delete</button></form></div></td>
+  </tr>{% endfor %}</tbody></table></div>
+{% endif %}
+
+<h2 id="auto">Read automatically</h2>
+<div class="card stack small">
+  {% for s, on in connected.items() %}<div><strong>{{ auto[s][0] }}:</strong>
+    {% if not on %}not connected{% elif read.status.get(s) == 'ok' %}<span style="color:var(--good)">working</span>{% elif read.status.get(s) %}<span style="color:var(--bad)">could not be read: {{ read.status[s] }}</span>{% else %}connected, not read yet{% endif %}</div>{% endfor %}
+  {% if read.at %}<div class="muted">Last read {{ read.at|ist }}. Read once every morning.</div>{% endif %}
+  {% if connected.values()|select|list %}<form method="post" action="{{ url_for('console.spends_action', action='refresh') }}">{{ csrf() }}<button class="btn btn-sm">Refresh now</button></form>{% endif %}
+  {% if not connected.meta %}<details><summary>Connect Meta ads</summary><ol>
+    <li>In Meta Business Settings, open <strong>Users → System users</strong> and add one. Give it your ad account with <strong>View performance</strong> only.</li>
+    <li>Generate a token for it with only the <span class="mono">ads_read</span> permission.</li>
+    <li>In Vercel, on the <strong>console</strong> project, add <span class="mono">META_ADS_TOKEN</span> (that token) and <span class="mono">META_ADS_ACCOUNT</span> (the ad account number), then redeploy.</li></ol>
+    Until then, add each month's ad spend above.</details>{% endif %}
+  <div class="muted">Vercel gives its charges, but may leave out the Pro plan's own monthly fee. Compare the first month with your Vercel invoice, and add the fee above if it's missing. Neon doesn't give its bill's amount, so add it above and correct it each month.</div>
+</div>
+
+<h2>Rates</h2>
+<form method="post" action="{{ url_for('console.spends_action', action='settings') }}" class="card row">{{ csrf() }}
+  <div style="width:150px"><label for="rate">₹ for one dollar</label><input id="rate" type="text" name="rate" inputmode="decimal" value="{{ conf.rate }}"></div>
+  <div style="width:170px"><label for="gst">GST % on Meta ads</label><input id="gst" type="text" name="gst" inputmode="decimal" value="{{ conf.gst }}"></div>
+  <button class="btn">Save</button>
+  <p class="muted small" style="margin:0;flex-basis:100%">Used for every month. The GST is added only to Meta spend that is read automatically.</p>
+</form>
+<script>
+document.querySelectorAll('[data-idea]').forEach(b => b.addEventListener('click', () => {
+  const [name, cat, cur, every] = JSON.parse(b.dataset.idea), f = document.getElementById('add');
+  f.elements.name.value = name; f.elements.category.value = cat; f.elements.currency.value = cur; f.elements.every.value = every;
+  f.elements.amount.focus();
+}));
+</script>
+{% endblock %}

@@ -212,7 +212,7 @@ def can(endpoint):
 
 def _home():
     if not is_member():
-        return url_for('console.dashboard')
+        return url_for('console.dashboard')           # (after signing in, the owner starts on Today)
     from . import console_team
     for e in console_team.HOME_ORDER:
         if can(e):
@@ -331,7 +331,7 @@ def login():
                 session['console_at'] = time.time()
                 session['console_tag'] = _session_tag()
                 audit('login')
-                return redirect(url_for('console.dashboard'))
+                return redirect(url_for('console.today_page'))
             audit('login_failed')
             error = ('Wrong password or code.' if _two_factor() else 'Wrong password.') \
                 if not (pw_ok and counter is not None) else 'That code was already used. Wait for the next one.'
@@ -934,6 +934,105 @@ def dashboard():
                            email_seen=email_seen, email_since=email_since, contacts=contacts,
                            extend_choices=EXTEND_CHOICES, base_domain=tenancy.base_domain(),
                            spares=ops.spare_count(), self_serve=bool(signup._env('SIGNUP_SECRET')))
+
+
+# ── Today, Spends, Sources (the owner's: app/insights.py, app/spends.py) ─────
+
+@console_bp.route('/today')
+@login_required
+def today_page():
+    from . import insights, notify, platform_switch
+    return render_template('console/today.html', v=insights.today_view(), telegram=notify.enabled(),
+                           morning=platform_switch.console_value(insights.MORNING_KEY, raw=True) == '1')
+
+
+@console_bp.route('/today/telegram', methods=['POST'])
+@login_required
+def today_telegram():
+    """The morning summary on Telegram: on, off, or one now to see it."""
+    from . import insights, platform_switch
+    action = request.form.get('action')
+    if action == 'send':
+        sent = insights.send_morning(force=True)
+        flash('Sent to your Telegram.' if sent else 'Telegram did not take it. Check Features → Telegram alerts.', 'ok' if sent else 'error')
+    else:
+        platform_switch.set_switch(insights.MORNING_KEY, action == 'on')
+        audit('today_telegram', None, 'on' if action == 'on' else 'off')
+        flash('You\'ll get this on Telegram every morning, about 8:30.' if action == 'on' else 'The morning message is off.', 'ok')
+    return redirect(url_for('console.today_page'))
+
+
+@console_bp.route('/sources')
+@login_required
+def sources_page():
+    from . import insights, spends
+    today = plan_mod.today()
+    month = '' if request.args.get('month') == 'all' else spends.clean_month(request.args.get('month'), today)
+    months = spends.last_months(12, today)
+    return render_template('console/sources.html', s=insights.sources(month or None), month=month, months=months,
+                           month_start=spends.month_start,
+                           meta_spend=spends.by_month([month])[month]['meta'] if month else None)
+
+
+@console_bp.route('/spends')
+@login_required
+def spends_page():
+    from . import insights, spends
+    today = plan_mod.today()
+    month = spends.clean_month(request.args.get('month'), today)
+    months = spends.last_months(12, today)
+    data = spends.by_month(list(dict.fromkeys(months + [month])))
+    received = insights.received_by_month(insights.payments())
+    typed = ' '.join(r['name'].lower() for r in data[month]['rows'] if r['item'])
+    twice = [r['name'] for r in data[month]['rows'] if r['auto'] and r['auto'] in typed]
+    return render_template('console/spends.html', month=month, months=months, data=data, received=received, now=data[month],
+                           items=spends.items(), twice=twice, conf=spends.settings(), connected=spends.connected(), read=spends.last_read(),
+                           detail=spends.auto_detail(month), categories=spends.CATEGORIES, every=spends.EVERY,
+                           currencies=spends.CURRENCIES, ideas=spends.IDEAS, auto=spends.AUTO, today=today,
+                           month_start=spends.month_start)
+
+
+@console_bp.route('/spends/<action>', methods=['POST'])
+@login_required
+def spends_action(action):
+    from . import spends
+    today = plan_mod.today()
+    month = spends.clean_month(request.form.get('month'), today)
+    try:
+        if action == 'add':
+            done = f'Added {spends.add_item(request.form, today)}.'
+        elif action == 'settings':
+            spends.save_settings(request.form)
+            done = 'Saved.'
+        elif action == 'refresh':
+            status = spends.refresh(today)
+            bad = [f'{spends.AUTO[s][0]}: {why}' for s, why in status.items() if why != 'ok']
+            if bad:
+                raise ValueError('Could not read ' + '; '.join(bad))
+            done = 'Read again: ' + ', '.join(spends.AUTO[s][0] for s in status) + '.' if status else 'Nothing is connected yet.'
+        elif action in ('bill', 'stop', 'resume', 'delete'):
+            item = spends.get(request.form.get('id', 0, type=int))
+            if not item:
+                abort(404)
+            if action == 'bill':
+                spends.set_bill(item, month, request.form.get('amount'))
+                done = f'Saved the bill for {item["name"]}.'
+            elif action == 'stop':
+                spends.stop(item['id'], today)
+                done = f'{item["name"]} stops after this month.'
+            elif action == 'resume':
+                spends.resume(item['id'])
+                done = f'{item["name"]} counts every month again.'
+            else:
+                spends.delete(item['id'])
+                done = f'Deleted {item["name"]} from every month.'
+        else:
+            abort(404)
+        audit('spends_' + action, None, done[:200])
+        flash(done, 'ok')
+    except ValueError as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('console.spends_page', month=month))
 
 
 # ── Partner program (app/referrals.py) ──────────────────────────────────────────
@@ -2638,6 +2737,12 @@ USAGE_DDL = ('CREATE TABLE IF NOT EXISTS public.console_usage (slug VARCHAR(40) 
              'name TEXT, badge TEXT, data TEXT, error TEXT, taken_at TIMESTAMP NOT NULL)')
 
 
+# One row per firm and day, kept (the snapshot above is replaced each time): how a firm's use changes over time
+USAGE_DAYS_DDL = ('CREATE TABLE IF NOT EXISTS public.console_usage_days (day DATE NOT NULL, slug VARCHAR(40) NOT NULL, '
+                  'kind VARCHAR(10) NOT NULL, data TEXT NOT NULL, PRIMARY KEY (day, slug))')
+USAGE_DAY_KEYS = USAGE_KEYS + ['last_seen_at']
+
+
 def collect_usage():
     """Read every running trial's and paying customer's app once (app/activity.py details()): [{kind, slug, name,
     badge: [label, css], u: {…} or None, error}]. Wakes each database, so it runs from the daily job (cron_tick) and
@@ -2685,6 +2790,14 @@ def save_usage(rows):
                          {'slug': r['slug'], 'kind': r['kind'], 'name': r.get('name') or '',
                           'badge': json.dumps(r.get('badge') or ['', '']), 'data': enc(r.get('u')),
                           'error': r.get('error'), 'at': now})
+        conn.execute(text(USAGE_DAYS_DDL))
+        day = (now + timedelta(hours=5, minutes=30)).date()
+        for r in rows:
+            if r.get('u'):
+                conn.execute(text('DELETE FROM public.console_usage_days WHERE day = :d AND slug = :s'), {'d': day, 's': r['slug']})
+                conn.execute(text('INSERT INTO public.console_usage_days (day, slug, kind, data) VALUES (:d, :s, :k, :data)'),
+                             {'d': day, 's': r['slug'], 'k': r['kind'],
+                              'data': enc({k: r['u'].get(k) for k in USAGE_DAY_KEYS})})
     return now
 
 
@@ -3492,6 +3605,12 @@ def cron_tick():
         if row['status'] == 'provisioning' and row.get('hosting') == 'shared':
             out[row['slug']] = (c.resume(row['slug']) or {}).get('status')
     try:
+        from . import insights
+        insights.trial_milestones()                   # kept for Sources, before any trial is deleted
+    except Exception as exc:
+        db.session.rollback()
+        out['milestones'] = f'failed: {exc}'[:200]
+    try:
         out.update(delete_ended_trials())             # when switched on: free trials 30 days after they end
     except Exception as exc:
         out['delete_failed'] = f'failed: {exc}'[:200]
@@ -3501,6 +3620,16 @@ def cron_tick():
         out['usage'] = len(rows)
     except Exception as exc:
         out['usage'] = f'failed: {exc}'[:200]
+    from . import insights, spends
+    for key, job in (('spends', lambda: spends.refresh(plan_mod.today())),       # Meta ads, Vercel
+                     ('morning', insights.send_morning)):                         # Today, on Telegram (when switched on)
+        try:
+            done = job()
+            if done:
+                out[key] = done
+        except Exception as exc:
+            db.session.rollback()
+            out[key] = f'failed: {exc}'[:200]
     if out:
         audit('cron_tick', None, str(out)[:500])
     return jsonify({'ok': True, 'moved': out})
@@ -3513,7 +3642,8 @@ def payments():
     rows = subscription.history(limit=300)
     total = sum(r['amount_paise'] - (r.get('refunded_paise') or 0) for r in rows) / 100   # (less refunds)
     month = plan_mod.today().strftime('%Y-%m')
-    this_month = sum(r['amount_paise'] for r in rows if r['paid_at'] and r['paid_at'].strftime('%Y-%m') == month) / 100
+    this_month = sum(r['amount_paise'] - (r.get('refunded_paise') or 0) for r in rows if r['paid_at']
+                     and (r['paid_at'] + timedelta(hours=5, minutes=30)).strftime('%Y-%m') == month) / 100   # (India time)
     businesses = [(t['slug'], 'trial') for t in ops.list_trials() if t['status'] == 'active']
     businesses += [(c['slug'], 'customer') for c in _customers().all_customers() if c['status'] == 'active']
     try:
