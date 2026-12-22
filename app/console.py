@@ -1629,7 +1629,7 @@ def trial_detail(slug):
                            sent_emails=sent_emails, info=info,
                            extend_choices=EXTEND_CHOICES, contact=contact, drafts=drafts, suggested=suggested,
                            boq=boq_state, links=subscription.links_enabled(), pay_email=pay_email,
-                           prices=subscription.prices())
+                           prices=subscription.prices(), plan_groups=_plan_groups())
 
 
 @console_bp.route('/follow-ups')
@@ -2883,7 +2883,7 @@ def customer_detail(slug):
                         else None, extra_phone=row.get('phone') or '')
     return render_template('console/customer.html', row=row, c=c, steps=c.steps_for(row), step_labels=c.STEP_LABELS, info=info,
                            links=subscription.links_enabled(), pending_link=pending_link, pay_email=pay_email,
-                           prices=subscription.prices(), payments=subscription.history(slug),
+                           prices=subscription.prices(), plan_groups=_plan_groups(), payments=subscription.history(slug),
                            can_refund=subscription.can_refund,
                            next_step=c.next_step(row) if row['status'] in ('provisioning', 'failed') else None,
                            username=username, password=password, message=message,
@@ -2929,6 +2929,12 @@ def customer_renew(slug):
         audit('customer_renew', slug, f'+{request.form.get("length")} → ends {st.ends_on.isoformat()}')
         flash(f'Renewed: plan {st.plan} now ends {st.ends_on.strftime("%d %b %Y")}.', 'ok')
     return redirect(url_for('console.customer_detail', slug=slug))
+
+
+def _plan_groups():
+    """The plans for a plan picker (payment link, record a payment): app/pricing.py."""
+    from . import pricing
+    return pricing.console_groups()
 
 
 def _mailer_on():
@@ -3517,7 +3523,7 @@ def payments():
     return render_template('console/payments.html', rows=rows, total=total, this_month=this_month, autopays=autopays,
                            pending=subscription.paid_trials(), keys_set=bool(os.environ.get('PLATFORM_RAZORPAY_WEBHOOK_SECRET')),
                            auto=subscription.auto_move(), base_domain=tenancy.base_domain(),
-                           businesses=sorted(businesses), methods=subscription.MANUAL_METHODS, prices=subscription.prices(),
+                           businesses=sorted(businesses), methods=subscription.MANUAL_METHODS, prices=subscription.prices(), plan_groups=_plan_groups(),
                            today=plan_mod.today().isoformat(), mail_ready=__import__('app.mailer', fromlist=['enabled']).enabled())
 
 

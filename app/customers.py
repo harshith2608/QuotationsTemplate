@@ -490,7 +490,7 @@ def live_status(slug):
 
 def renew(slug, length):
     if length not in RENEW_LENGTHS:
-        raise CustomerError('Renew by 6 months or 12 months.')
+        raise CustomerError('Renew by 1, 3, 6 or 12 months.')
     with open_customer(slug):
         st = plan_mod.renew(length)
         db.session.commit()

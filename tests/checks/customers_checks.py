@@ -681,6 +681,13 @@ with app.app_context():
 t = c.get('/trials/linked').text
 ok('trial page: a Payment link card with the plan, WhatsApp number and email filled in', 'Make payment link' in t
    and 'value="919844444444"' in t and 'value="owner@linked.example"' in t)
+_opts = lambda page: re.findall(r'<option value="(\d+[my](?:_ai|_ws)?)" data-price', page.split('name="plan"')[1].split('</select>')[0])
+ok('…its plan list has every plan, those on sale first with their price, 12 months chosen, the rest under "Switched off"',
+   set(_opts(t)) == set(_pricing.ALL) and '6 months · ₹4,999' in t and 'value="1y" data-price="8999" selected' in t
+   and t.index('value="6m"') < t.index('Switched off in Pricing') < t.index('value="3m"'))
+ok('…the same on a customer\'s page (Renew has 3 months too) and in Payments → record a payment',
+   set(_opts(c.get('/customers/payer').text)) == set(_pricing.ALL) and '<option value="3m">3 months' in c.get('/customers/payer').text
+   and set(_opts(c.get('/payments').text)) == set(_pricing.ALL) and 'value="ai40" data-price="99"' in c.get('/payments').text)
 r = c.post('/payments/link', data={'slug': 'linked', 'plan': '1y', 'name': 'Linked Interiors', 'phone': '919844444444',
                                    'email': 'owner@linked.example'}, follow_redirects=True)
 ok('payment link made: Send on WhatsApp (your WhatsApp, message with the link) and Send by email', 'rzp.io/l/T' in r.text
