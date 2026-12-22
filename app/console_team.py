@@ -106,8 +106,10 @@ PERMS = [
 ]
 PERM_KEYS = [p[0] for p in PERMS]
 DEFAULT_PERMS = ('requests', 'requests_trial', 'customers_see')
-# Never for a team member, whatever is ticked: Team itself, a customer's database link and key, database updates
-OWNER_ONLY = {'console.team_page', 'console.team_action', 'console.customer_reveal', 'console.updates'}
+# Never for a team member, whatever is ticked: Team itself, a customer's database link and key, database updates,
+# Today, Spends and Sources (the business's own money)
+OWNER_ONLY = {'console.team_page', 'console.team_action', 'console.customer_reveal', 'console.updates',
+              'console.today_page', 'console.today_telegram', 'console.spends_page', 'console.spends_action', 'console.sources_page'}
 # Every signed-in member: signing out, the "nothing to show yet" page
 ALWAYS = {'console.logout', 'console.no_access'}
 # Where a member lands after signing in: the first of these they may open

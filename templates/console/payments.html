@@ -9,8 +9,8 @@
   picked up by the webhook. See OPERATIONS.md.</div>{% endif %}
 
 <div class="row" style="gap:12px">
-  <div class="card"><div class="muted small">This month</div><div style="font-size:1.5rem;font-weight:700">₹{{ (this_month)|inr(0) }}</div></div>
-  <div class="card"><div class="muted small">All payments</div><div style="font-size:1.5rem;font-weight:700">₹{{ (total)|inr(0) }}</div></div>
+  <div class="card"><div class="muted small">This month (less refunds)</div><div style="font-size:1.5rem;font-weight:700">₹{{ (this_month)|inr(0) }}</div></div>
+  <div class="card"><div class="muted small">All payments (less refunds)</div><div style="font-size:1.5rem;font-weight:700">₹{{ (total)|inr(0) }}</div></div>
   <div class="card"><div class="muted small">Payments</div><div style="font-size:1.5rem;font-weight:700">{{ rows|length }}</div></div>
 </div>
 

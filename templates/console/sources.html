@@ -1,0 +1,44 @@
+{% extends "console/_layout.html" %}
+{% block title %}Sources{% endblock %}
+{% block content %}
+<style>.src td, .src th { white-space: nowrap; font-variant-numeric: tabular-nums; } .src .num { text-align: right; } .src .sub td { border: 0; padding-top: 0; }</style>
+<h1>Sources</h1>
+<p class="muted small">Where website requests came from, and how far those people got since. A person who asked twice counts once.</p>
+<form method="get" class="row" style="margin-bottom:12px">
+  <div><label for="month">Requests made in</label>
+    <select id="month" name="month" onchange="this.form.submit()">
+      {% for x in months %}<option value="{{ x }}" {{ 'selected' if x == month }}>{{ month_start(x).strftime('%B %Y') }}</option>{% endfor %}
+      <option value="all" {{ 'selected' if not month }}>All time</option>
+    </select></div>
+  <noscript><button class="btn">Show</button></noscript>
+</form>
+{% if s is none %}<div class="card">The website's requests aren't connected (LEADS_DATABASE_URL).</div>
+{% else %}
+{% if month %}
+<div class="row" style="gap:12px;margin-bottom:12px">
+  <div class="card"><div class="muted small">Meta ad spend</div><div style="font-size:1.4rem;font-weight:700">₹{{ meta_spend|inr(0) }}</div></div>
+  <div class="card"><div class="muted small">Per request</div><div style="font-size:1.4rem;font-weight:700">{% if meta_spend and s.meta.requests %}₹{{ (meta_spend / s.meta.requests)|inr(0) }}{% else %}–{% endif %}</div></div>
+  <div class="card"><div class="muted small">Per paying customer</div><div style="font-size:1.4rem;font-weight:700">{% if meta_spend and s.meta.paid %}₹{{ (meta_spend / s.meta.paid)|inr(0) }}{% else %}–{% endif %}</div></div>
+</div>
+<p class="muted small">Meta ad spend comes from <a href="{{ url_for('console.spends_page', month=month) }}">Spends</a>. It is divided by the
+  {{ s.meta.requests }} request{{ '' if s.meta.requests == 1 else 's' }} and {{ s.meta.paid }} paying customer{{ '' if s.meta.paid == 1 else 's' }}
+  from Instagram and Facebook, which include people who came from your page without an ad.</p>
+{% endif %}
+<div class="card" style="overflow-x:auto;padding:4px 14px">
+  <table class="src">
+    <thead><tr><th>Source</th><th class="num">Requests</th><th class="num">Trials</th><th class="num">Signed in</th><th class="num">Made a quotation</th><th class="num">Paid</th><th class="num">Received</th></tr></thead>
+    {% macro cells(r) %}{% for k in ['requests', 'trials', 'signed_in', 'quoted', 'paid'] %}<td class="num">{{ r[k] }}{% if k != 'requests' and r.requests and r[k] %} <span class="muted small">{{ (r[k] * 100 / r.requests)|round|int }}%</span>{% endif %}</td>{% endfor %}<td class="num">₹{{ r.money|inr(0) }}</td>{% endmacro %}
+    <tbody>
+    {% for name, r in s.rows %}
+      <tr><td><strong>{{ name }}</strong></td>{{ cells(r) }}</tr>
+      {% if r.campaigns|length > 1 or r.campaigns[0][0] != 'No campaign name' %}{% for c, x in r.campaigns %}<tr class="muted"><td style="padding-left:18px">{{ c }}</td>{{ cells(x) }}</tr>{% endfor %}{% endif %}
+    {% else %}<tr><td colspan="7" class="muted">No requests in this month.</td></tr>{% endfor %}
+    </tbody>
+    {% if s.rows %}<tfoot><tr><th>Total</th>{{ cells(s.total) }}</tr></tfoot>{% endif %}
+  </table>
+</div>
+<p class="muted small">Percentages are of the requests. Received is everything they have paid so far, less refunds.
+  {% if s.other_customers %}{{ s.other_customers }} more paying customer{{ '' if s.other_customers == 1 else 's' }} (₹{{ s.other_money|inr(0) }}, all time) didn't come from a website request that was linked to their app.{% endif %}
+  Trials deleted before 23 Dec 2026 count as trials, but whether they signed in or made a quotation is no longer known.</p>
+{% endif %}
+{% endblock %}

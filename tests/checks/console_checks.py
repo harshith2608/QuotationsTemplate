@@ -49,7 +49,7 @@ r = c.post('/login', data={'password': 'wrong', 'code': now_code()})
 ok('wrong password + right code refused', 'Wrong password or code' in r.text)
 code = now_code()
 r = c.post('/login', data={'password': 'console-pass-123', 'code': code})
-ok('password + code → signed in', r.status_code == 302 and r.headers['Location'].endswith('/'))
+ok('password + code → signed in, on Today', r.status_code == 302 and r.headers['Location'].endswith('/today'))
 ok('responses are no-store / noindex / no framing', c.get('/').headers.get('Cache-Control') == 'no-store'
    and c.get('/').headers.get('X-Frame-Options') == 'DENY')
 c2 = app.test_client()

@@ -102,14 +102,15 @@ code, .mono { font-family: ui-monospace, Menlo, monospace; }
 {% if session.get('console_at') %}
 <header class="top">
   {% set ep = request.endpoint or '' %}
-  {% set main_all = [('console.dashboard', 'Trials', ['console.dashboard', 'console.trial_detail']),
+  {% set main_all = [('console.today_page', 'Today', ['console.today_page']),
+                 ('console.dashboard', 'Trials', ['console.dashboard', 'console.trial_detail']),
                  ('console.requests_page', 'Requests', ['console.requests_page']),
                  ('console.calls_page', 'Sales calls', ['console.calls_page', 'console.calls_mode']),
                  ('console.followups_page', 'Follow-ups', ['console.followups_page', 'console.followups_queue']),
                  ('console.customers_list', 'Customers', ['console.customers_list', 'console.customer_detail', 'console.customer_reveal', 'console.customer_diagnose']),
                  ('console.usage_page', 'Usage', ['console.usage_page']),
                  ('console.payments', 'Payments', ['console.payments', 'console.payment_link', 'console.payment_link_create'])] %}
-  {% set more_all = [('console.features_page', 'Features'), ('console.pricing_page', 'Pricing'), ('console.partners_page', 'Partner program'), ('console.announcements_page', 'Announcements'), ('console.email_compose', 'Email'),
+  {% set more_all = [('console.spends_page', 'Spends'), ('console.sources_page', 'Sources'), ('console.features_page', 'Features'), ('console.pricing_page', 'Pricing'), ('console.partners_page', 'Partner program'), ('console.announcements_page', 'Announcements'), ('console.email_compose', 'Email'),
                  ('console.messages_page', 'Messages'), ('console.tutorials', 'Tutorials'),
                  ('console.updates', 'Updates'), ('console.team_page', 'Team'), ('console.activity', 'Activity')] %}
   {% set main = [] %}
