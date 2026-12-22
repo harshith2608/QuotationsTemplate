@@ -5,11 +5,11 @@ Two kinds of rows:
 - Items typed in (public.console_spend_items): once, every month or every year. A monthly one counts in each month from
   its start until it's stopped; when a month's bill was different, that month's own amount is kept in
   console_spend_bills (Neon, say, bills by use).
-- Read automatically (public.console_spend_auto), by the daily job and Refresh now: Meta ads and Vercel.
-    Meta ads: META_ADS_TOKEN (a token that can read the ad account: ads_read) and META_ADS_ACCOUNT (its number)
-    Vercel:   VERCEL_TOKEN and VERCEL_TEAM_ID (the console has them already for making customers' apps)
-  Only the money spent is read; nothing is ever changed there. Neon has no address that gives a bill's amount, so it's
-  typed in.
+- Read automatically (public.console_spend_auto), by the daily job and Refresh now: Meta ads, with META_ADS_TOKEN (a
+  token that can read the ad account: ads_read) and META_ADS_ACCOUNT (its number). Only the money spent is read;
+  nothing is ever changed there.
+  Vercel and Neon are typed in: Vercel's billing API spreads the plan's fee over the days ($5.16 for the last 8 days of
+  October, when $20 was paid), which never matches what was paid in a month, and Neon's gives no amounts.
 
 Amounts stay in their own currency; dollars are turned into rupees at the rate set on the page. Meta's figure is before
 GST: the GST % set on the page is added.
@@ -20,7 +20,7 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import text
@@ -45,9 +45,9 @@ DDL = [
         amount  NUMERIC(12,2) NOT NULL,
         PRIMARY KEY (item_id, month))""",
     """CREATE TABLE IF NOT EXISTS public.console_spend_auto (
-        source   VARCHAR(10) NOT NULL,                      -- meta / vercel
+        source   VARCHAR(10) NOT NULL,                      -- meta
         month    VARCHAR(7) NOT NULL,
-        name     VARCHAR(120) NOT NULL,                     -- the campaign / the Vercel product
+        name     VARCHAR(120) NOT NULL,                     -- the campaign
         currency VARCHAR(3) NOT NULL,
         amount   NUMERIC(14,4) NOT NULL,
         read_at  TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
@@ -57,7 +57,7 @@ CATEGORIES = {'ads': 'Ads', 'hosting': 'Hosting', 'database': 'Database', 'ai': 
               'tools': 'Tools and apps', 'people': 'People', 'fees': 'Payment fees', 'other': 'Other'}
 EVERY = {'month': 'Every month', 'year': 'Every year', 'once': 'Once'}
 CURRENCIES = {'INR': '₹', 'USD': '$'}
-AUTO = {'meta': ('Meta ads', 'ads'), 'vercel': ('Vercel', 'hosting')}
+AUTO = {'meta': ('Meta ads', 'ads')}
 # Quick fills on the form: (name, category, currency, every)
 IDEAS = [('Neon database', 'database', 'USD', 'month'), ('Vercel Pro', 'hosting', 'USD', 'month'),
          ('Claude API (AI features)', 'ai', 'USD', 'month'), ('Claude subscription', 'tools', 'USD', 'month'),
@@ -67,7 +67,6 @@ IDEAS = [('Neon database', 'database', 'USD', 'month'), ('Vercel Pro', 'hosting'
 RATE_KEY, GST_KEY, ERRORS_KEY = 'spend_usd_rate', 'spend_meta_gst', 'spend_auto_status'
 DEFAULT_RATE, DEFAULT_GST = Decimal('90'), Decimal('18')
 META_API = 'https://graph.facebook.com/v26.0'
-VERCEL_API = 'https://api.vercel.com/v1/billing/charges'
 
 _ready = False
 
@@ -240,7 +239,7 @@ def by_month(months):
     for m in months:
         rows = []
         for a in auto:
-            if a['month'] == m:
+            if a['month'] == m and a['source'] in AUTO:
                 label, cat = AUTO[a['source']]
                 amount = Decimal(a['amount'])
                 rows.append({'name': label, 'category': cat, 'currency': a['currency'], 'amount': amount, 'auto': a['source'],
@@ -271,7 +270,7 @@ def rupees(amount, currency, conf, source=''):
 
 
 def auto_detail(month):
-    """{source: [(name, currency, amount)]} for the month: each campaign / Vercel product."""
+    """{source: [(name, currency, amount)]} for the month: each campaign."""
     ensure_tables()
     out = {}
     with db.engine.connect() as conn:
@@ -284,7 +283,7 @@ def auto_detail(month):
 # ── Read automatically ───────────────────────────────────────────────────────
 
 def connected():
-    return {'meta': bool(_env('META_ADS_TOKEN') and _env('META_ADS_ACCOUNT')), 'vercel': bool(_env('VERCEL_TOKEN'))}
+    return {'meta': bool(_env('META_ADS_TOKEN') and _env('META_ADS_ACCOUNT'))}
 
 
 def _get(url, headers):
@@ -325,23 +324,7 @@ def read_meta(first, today):
     raise ValueError('too many pages')
 
 
-def read_vercel(first, today):
-    """[(month, product, 'USD', amount)] since the first day of `first`. One JSON line per charge and day."""
-    query = {'from': month_start(first).isoformat() + 'T00:00:00.000Z',
-             'to': (today + timedelta(days=1)).isoformat() + 'T00:00:00.000Z'}
-    if _env('VERCEL_TEAM_ID'):
-        query['teamId'] = _env('VERCEL_TEAM_ID')
-    out = []
-    for line in _get(VERCEL_API + '?' + urllib.parse.urlencode(query), {'Authorization': 'Bearer ' + _env('VERCEL_TOKEN')}).splitlines():
-        if line.strip():
-            r = json.loads(line)
-            # A day starts at midnight in Los Angeles (7 or 8 am UTC): its UTC date is that day
-            out.append((r['ChargePeriodStart'][:7], r.get('ServiceName') or r.get('ChargeDescription') or 'Vercel',
-                        r.get('BillingCurrency') or 'USD', Decimal(str(r.get('BilledCost') or 0))))
-    return [r for r in out if r[0] >= first]
-
-
-READERS = {'meta': read_meta, 'vercel': read_vercel}
+READERS = {'meta': read_meta}
 
 
 def refresh(today):
@@ -379,6 +362,7 @@ def last_read():
     from . import platform_switch
     try:
         d = json.loads(platform_switch.console_value(ERRORS_KEY, raw=True) or '{}')
-        return {'at': datetime.fromisoformat(d['at']) if d.get('at') else None, 'status': d.get('status') or {}}
+        return {'at': datetime.fromisoformat(d['at']) if d.get('at') else None, 
+                'status': {k: v for k, v in (d.get('status') or {}).items() if k in AUTO}}
     except (ValueError, TypeError):
         return {'at': None, 'status': {}}

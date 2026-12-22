@@ -3621,7 +3621,7 @@ def cron_tick():
     except Exception as exc:
         out['usage'] = f'failed: {exc}'[:200]
     from . import insights, spends
-    for key, job in (('spends', lambda: spends.refresh(plan_mod.today())),       # Meta ads, Vercel
+    for key, job in (('spends', lambda: spends.refresh(plan_mod.today())),       # Meta ads
                      ('morning', insights.send_morning)):                         # Today, on Telegram (when switched on)
         try:
             done = job()

@@ -30,7 +30,7 @@
   <tbody>
   {% for r in now.rows %}
   <tr>
-    <td><strong>{{ r.name }}</strong> <span class="muted small">{{ categories.get(r.category, r.category) }}{% if r.auto %} · read automatically{% endif %}{% if r.item and r.item.note %} · {{ r.item.note }}{% endif %}</span>
+    <td><strong>{{ r.name }}</strong> <span class="muted small">{{ categories.get(r.category, r.category) }}{% if r.auto %} · read automatically{% if month == today.strftime('%Y-%m') %} · <strong>so far this month</strong>{% endif %}{% endif %}{% if r.item and r.item.note %} · {{ r.item.note }}{% endif %}</span>
       {% if r.auto and detail.get(r.auto) %}<details class="small"><summary>Details</summary>{% for n, cur, a in detail[r.auto] %}<div>{{ n }}: {{ money(a, cur) }}</div>{% endfor %}</details>{% endif %}</td>
     <td class="num">{% if r.item and r.item.every == 'month' %}
       <form method="post" action="{{ url_for('console.spends_action', action='bill') }}" class="row bill">{{ csrf() }}
@@ -94,7 +94,7 @@
     <li>Generate a token for it with only the <span class="mono">ads_read</span> permission.</li>
     <li>In Vercel, on the <strong>console</strong> project, add <span class="mono">META_ADS_TOKEN</span> (that token) and <span class="mono">META_ADS_ACCOUNT</span> (the ad account number), then redeploy.</li></ol>
     Until then, add each month's ad spend above.</details>{% endif %}
-  <div class="muted">Vercel gives its charges, but may leave out the Pro plan's own monthly fee. Compare the first month with your Vercel invoice, and add the fee above if it's missing. Neon doesn't give its bill's amount, so add it above and correct it each month.</div>
+  <div class="muted">Vercel, Neon and the rest don't share what you paid, so add them above. If a month's bill is different, correct that month.</div>
 </div>
 
 <h2>Rates</h2>
@@ -102,7 +102,7 @@
   <div style="width:150px"><label for="rate">₹ for one dollar</label><input id="rate" type="text" name="rate" inputmode="decimal" value="{{ conf.rate }}"></div>
   <div style="width:170px"><label for="gst">GST % on Meta ads</label><input id="gst" type="text" name="gst" inputmode="decimal" value="{{ conf.gst }}"></div>
   <button class="btn">Save</button>
-  <p class="muted small" style="margin:0;flex-basis:100%">Used for every month. The GST is added only to Meta spend that is read automatically.</p>
+  <p class="muted small" style="margin:0;flex-basis:100%">Used for every month. If your bank adds GST or charges, put what a dollar really costs you: the rupees taken ÷ the dollars billed. The GST is added only to Meta spend that is read automatically.</p>
 </form>
 <script>
 document.querySelectorAll('[data-idea]').forEach(b => b.addEventListener('click', () => {
