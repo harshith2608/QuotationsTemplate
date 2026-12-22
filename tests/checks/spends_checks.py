@@ -102,6 +102,8 @@ by = {x['name']: x['inr'] for x in d['rows']}
 ok('Meta: both pages of campaigns, plus 18% GST', by.get('Meta ads') == Decimal('1770') and d['meta'] == Decimal('1770'))
 ok('Vercel: lines added up, dollars to rupees, older days left out', by.get('Vercel') == Decimal('360'))
 ok('the tokens go in the header, never in the address or on the page', all('secret' not in u for u, _ in calls) and 'tok-secret' not in r.text and 'v-secret' not in r.text)
+ok('read automatically: this month says so far, an earlier one does not', 'so far this month' in r.text
+   and 'so far this month' not in c.get('/spends?month=' + spends.add_months(month, -1)).text)
 c.post('/spends/refresh')
 with app.app_context():
     ok('reading again replaces, never doubles', spends.by_month([month])[month]['total'] == d['total'])
