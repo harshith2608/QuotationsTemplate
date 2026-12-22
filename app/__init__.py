@@ -157,7 +157,8 @@ def create_app(config_name='default'):
     from .demo import count_demo_use, count_site_visit
     app.after_request(count_demo_use)
     app.after_request(count_site_visit)
-    from .marketing import cache_public_page
+    from .marketing import cache_public_page, keep_out_of_search
+    app.after_request(keep_out_of_search)
     app.after_request(cache_public_page)       # (registered last, so it runs first: before any cookie is added)
     from .marketing import cdn_session_interface
     app.session_interface = cdn_session_interface()   # (no "Vary: Cookie" on those pages: the CDN wouldn't keep them)

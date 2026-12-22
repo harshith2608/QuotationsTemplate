@@ -1,0 +1,44 @@
+{% extends "marketing/search/_page.html" %}
+{% block title %}Interior Quotation Software for Designers in India | {{ product }}{% endblock %}
+{% block description %}Make interior quotations room by room on your phone: your sizes, your rates, a branded PDF on WhatsApp, then GST invoices and payments. Free 7-day trial.{% endblock %}
+{% block eyebrow %}For interior designers &amp; contractors{% endblock %}
+{% block h1 %}Interior quotation software that works at the site{% endblock %}
+{% block lede %}Add each room, type the sizes in your own unit, and {{ product }} works out the areas and amounts from your saved rates. Send a PDF with your logo on WhatsApp before you leave.{% endblock %}
+{% block body %}
+{% import "marketing/search/_example.html" as ex with context %}
+<section class="sp"><div class="wrap sp-split">
+  <div class="sp-text">
+    <h2>How a quotation is made</h2>
+    <ol>
+      <li><strong>Start from a template.</strong> Save your usual 1, 2 or 3 BHK once. Next time its rooms and items are already filled in.</li>
+      <li><strong>Type the sizes.</strong> Feet and inches, inches, mm or cm. Areas can be in sqft or sq m.</li>
+      <li><strong>Check the rates.</strong> Your saved rates fill in by themselves. Change any of them for one job, or add a discount.</li>
+      <li><strong>Send it.</strong> A PDF on WhatsApp or email, or a link your customer opens to accept the quotation or ask for changes.</li>
+    </ol>
+    <h2>Price the way you already do</h2>
+    <p><strong>By item:</strong> each line has its own rate and unit: sqft, running feet, numbers, points or a lump sum. This suits turnkey work, where the same quotation has wardrobes, wiring and painting.</p>
+    <p><strong>By material:</strong> a rate per area for each material and work type, such as laminate or acrylic, box work or frame work, with fittings added by piece.</p>
+    <h2>Why not Excel?</h2>
+    <p>Excel works until a formula breaks, a rate is out of date or the customer asks for the third version. In {{ product }} the rates are in one place, every change to a quotation is kept as a revision, and you can do it all on your phone.</p>
+    <p>If you'd rather begin with a document, see our <a href="{{ url_for('marketing.search_page', slug='interior-quotation-format') }}">interior quotation format with a free sample PDF</a>.</p>
+  </div>
+  {{ ex.example('Two rooms of a 2 BHK', 'Made-up names, sizes and rates, to show the layout. In ' ~ product ~ ' you use your own rates and your own unit.') }}
+</div></section>
+<section class="sp"><div class="wrap sp-wide">
+  <h2>After the customer says yes</h2>
+  <div class="features">
+    <div class="feature"><span class="tag">Invoices</span><h3>GST invoice from the quotation</h3><p>Turn a confirmed quotation into a tax invoice with CGST and SGST, or IGST.</p></div>
+    <div class="feature"><span class="tag">Payments</span><h3>See who still owes you</h3><p>Record part payments, see every balance due and send a reminder on WhatsApp.</p></div>
+    <div class="feature"><span class="tag">Jobs</span><h3>Know where each job stands</h3><p>Move jobs from awaiting confirmation to completed, and see them all on one dashboard.</p></div>
+    <div class="feature"><span class="tag">Profit</span><h3>Your margin, only for you</h3><p>Enter what things cost you to see the estimated profit on a quotation. Customers never see it.</p></div>
+    <div class="feature"><span class="tag">Team</span><h3>Staff logins included</h3><p>Add your whole team. Employees see only the quotations you give them, and rates only if you allow it.</p></div>
+    <div class="feature"><span class="tag">Brand</span><h3>Your logo and colours</h3><p>Your company's name, logo and colours are on the app, the PDFs and the customer's page.</p></div>
+  </div>
+</div></section>
+{% endblock %}
+{% block faq %}
+<details><summary>Does it work on a phone?</summary><p>Yes. It opens in the browser on any phone, tablet or laptop, and you can put it on your home screen. There's nothing to install.</p></details>
+<details><summary>Can I use my own rates?</summary><p>Yes. You set the rate for each item or material, and can change it any time.</p></details>
+<details><summary>Can the customer see less detail than my team?</summary><p>Yes. Keep the full quotation for your team and send the customer a shorter one with the totals and terms.</p></details>
+<details><summary>Is it only for interior designers?</summary><p>No. Modular kitchen makers, furniture workshops and uPVC and glass fabricators use the same kind of quotation: sizes, rates and a clear total.</p></details>
+{% endblock %}
