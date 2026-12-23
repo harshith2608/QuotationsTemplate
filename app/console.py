@@ -4167,7 +4167,7 @@ def ai_calls_page():
     base = (_env('CONSOLE_URL') or request.url_root).rstrip('/')
     return render_template('console/ai_calls.html', cfg=cfg, missing=ai_calls.missing(), rows=rows, names=names,
                            totals=ai_calls.totals(), outcomes=ai_calls.OUTCOMES, hours=list(range(ai_calls.EARLIEST, ai_calls.LATEST + 1)),
-                           website=_leads_engine_or_none() is not None, welcome=ai_calls.WELCOME, script=ai_calls.SCRIPT,
+                           website=_leads_engine_or_none() is not None, welcome=ai_calls.WELCOME, scripts=[(k, l['name'], ai_calls.script(k)) for k, l in ai_calls.LANGUAGES.items()],
                            tools=[(t['name'], json.dumps(t, indent=2, ensure_ascii=False)) for t in ai_calls.tools(base)],
                            extractions=ai_calls.EXTRACTIONS, webhook=f'{base}/ai-calls/report', ist=ai_calls.IST,
                            from_number=bool(_env('BOLNA_FROM_NUMBER')), secret_placeholder=ai_calls.SECRET_PLACEHOLDER)

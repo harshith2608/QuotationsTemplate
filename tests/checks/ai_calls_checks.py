@@ -78,8 +78,13 @@ ok('called: number, agent, retries', r.json == {'ok': True} and path == '/call' 
    and body['agent_id'] == 'agent-1' and body['from_phone_number'] == '+918000000000' and body['retry_config']['max_retries'] == 2 and 'scheduled_at' not in body)
 told = body['user_data']
 ok('told who they are', told['first_name'] == 'Person1' and told['company'] == 'Firm1' and told['preferred_time'] == 'Tue 5 Jan, evening' and re.search(r'start at \d+ rupees', told['price_line']))
-words = set(re.findall(r'{{(\w+)}}', ai_calls.SCRIPT + ai_calls.WELCOME))
-ok('every {{word}} in the script is filled in', words == set(told))
+scripts = {k: ai_calls.script(k) for k in ai_calls.LANGUAGES}
+ok('every {{word}} is filled in, in every language', all(set(re.findall(r'{{(\w+)}}', t + ai_calls.WELCOME)) == set(told) and not re.search(r'<\w+>', t) for t in scripts.values()))
+ok('it asks for the language; each script speaks its own', all(l['name'] in ai_calls.WELCOME for l in ai_calls.LANGUAGES.values())
+   and all(set(l) == set(ai_calls.LANGUAGES['en']) for l in ai_calls.LANGUAGES.values())
+   and re.search('[\u0900-\u097f]', scripts['hi']) and re.search('[\u0c00-\u0c7f]', scripts['te'])
+   and not re.search('[\u0900-\u0dff]', scripts['en']) and not re.search('[\u0c00-\u0c7f]', scripts['hi']) and not re.search('[\u0900-\u0963\u0966-\u097f]', scripts['te'])
+   and set(ai_calls.tools('https://x')[0]['pre_call_message']) == set(ai_calls.LANGUAGES))
 ok('once per request', start(1).json == {'ok': False} and len(asked) == 1)
 ok('a wrong token does nothing', anon.post('/ai-calls/start', data={'t': '1.99999999999.abc'}).status_code == 404 and len(asked) == 1)
 with crypto.using_key(LEADS_KEY), le.begin() as conn:
@@ -122,14 +127,15 @@ def over(execution, status='completed', outcome=None, sure=0.95, spoke=True, **k
          'transcript': 'assistant: Hello\nuser: Yes tell me\n' if spoke else 'assistant: Hello\n'}
     if outcome:
         d['extracted_data'] = {'QuoteRoom': {'Outcome': {'objective': outcome, 'subjective': None, 'confidence': sure},
-                                             'Quotes now with': {'subjective': 'Excel', 'objective': None, 'confidence': .9}}}
+                                             'Quotes now with': {'subjective': 'Excel', 'objective': None, 'confidence': .9},
+                                             'Language': {'subjective': 'Telugu', 'objective': None, 'confidence': .9}}}
     return post('report', dict(d, **k)).json['result']
 ok('in-between news changes nothing', over('ex-1', 'in-progress') == 'waiting' and over('ex-1', 'call-disconnected') == 'waiting')
 n = len(sent)
 ok('result: demo', over('ex-1', outcome='interested') == 'demo' and over('ex-1', outcome='interested') == 'noted already' and len(sent) == n + 1)
 with app.app_context():
     x = note(1)
-    ok('on the request: status, next call, what was said', x['status'] == 'demo_booked' and x['next_on'] == b.date() and 'They use Excel.' in x['note'] and 'Quotes now with: Excel' in x['note'] and x['by_user'] == 'AI call')
+    ok('on the request: status, next call, what was said', x['status'] == 'demo_booked' and x['next_on'] == b.date() and 'They use Excel.' in x['note'] and 'Quotes now with: Excel' in x['note'] and 'Speaks: Telugu' in x['note'] and x['by_user'] == 'AI call')
 ok('a finished call can book nothing more', post('book', {'call_ref': ref, 'date': a.strftime('%Y-%m-%d'), 'time': a.strftime('%H:%M')}).json['booked'] is False)
 
 def call(i):

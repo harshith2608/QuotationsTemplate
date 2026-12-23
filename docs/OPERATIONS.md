@@ -1094,6 +1094,8 @@ the webhook address, what to find out from each call, and the set-up steps in or
   The website uses `SIGNUP_URL` and `SIGNUP_SECRET`, which it already has; without them it can't ask for a call.
 - **While it's on,** the website's form asks when they'd like the demo (not when to call) and, like the privacy policy, says
   an AI assistant may call.
+- **Languages:** English, Hindi and Telugu. It asks which one, and follows them if they change; Bolna does the switching, so
+  the scripts say nothing about it. To add one: LANGUAGES in app/ai_calls.py, then a new tab and voice in Bolna.
 - **One call per request,** inside the hours set; night requests go out in the morning; no answer: two more tries.
   Noting the request yourself first (Requests → Save) stops a call that is still waiting.
 - **Results:** on the request (Requests, by "AI call") and on Telegram. "Not interested" closes the request; it's under
