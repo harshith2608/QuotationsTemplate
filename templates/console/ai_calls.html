@@ -57,18 +57,22 @@
   <label for="k-welcome">Welcome message</label>
   <textarea id="k-welcome" rows="3" readonly>{{ welcome }}</textarea>
   <button class="btn btn-sm" type="button" data-copy="#k-welcome">Copy</button>
-  <p class="small" style="margin:16px 0 4px"><strong>The script, once for each language.</strong> The rules are the same; the lines it says are in that language.
-    The AI starts in English and asks which language they'd like. It changes when they ask for one, or just start speaking it, at any point in the call.</p>
-  {% for key, name, words in scripts %}<details style="margin-top:8px" {{ 'open' if loop.first }}><summary>{{ name }}</summary>
-    <textarea id="k-script-{{ key }}" rows="24" readonly aria-label="Script in {{ name }}">{{ words }}</textarea>
-    <button class="btn btn-sm" type="button" data-copy="#k-script-{{ key }}">Copy</button></details>{% endfor %}
+  <label for="k-script" style="margin-top:14px;display:block">Script (Bolna calls it the Canvas)</label>
+  <textarea id="k-script" rows="26" readonly>{{ script }}</textarea>
+  <button class="btn btn-sm" type="button" data-copy="#k-script">Copy</button>
+  <p class="small" style="margin:16px 0 4px"><strong>The {{ spoken|length }} lines it says, in each language.</strong> The AI starts in English and asks which language they'd like.
+    It changes when they ask for one, or just start speaking it, at any point in the call.</p>
+  {% for line in spoken %}{% set n = loop.index %}<details style="margin-top:8px"><summary>{{ n }}. {{ line[0][1] }}</summary>
+    {% for name, words in line[1:] %}<div class="small" style="margin:6px 0 0 16px"><span class="muted">{{ name }}:</span> <span id="k-line-{{ n }}-{{ loop.index }}">{{ words }}</span>
+      <button class="btn btn-sm" type="button" data-copy="#k-line-{{ n }}-{{ loop.index }}">Copy</button></div>{% endfor %}</details>{% endfor %}
 </div>
 
 <h2 id="setup">Setting it up in Bolna</h2>
 <div class="card">
 <ol class="steps">
-  <li><strong>Make an agent</strong> at bolna.ai. In the Agent tab, add English, Hindi and Telugu with English as the default. Paste the welcome message, then
-    each script into its own language's tab.</li>
+  <li><strong>Make an agent</strong> at bolna.ai. In the Agent tab, make English the default language and remove any other. Paste the welcome message,
+    and the script in place of everything in the Canvas. <em>Mark for translation</em> each of the {{ spoken|length }} lines it says, and save. Then add Hindi and Telugu: Bolna translates
+    the marked lines. Check them against the wording above.</li>
   <li><strong>Languages tab:</strong> for each language, pick a voice made for that language and a transcriber that knows it (for Hindi and Telugu, Bolna's guide suggests Sarvam).
     Leave the switching at <em>requested or auto detected</em>, so it follows the person.</li>
   <li><strong>Make a secret:</strong> a long random text, like a password of 40 letters and numbers. You'll use it in steps 4, 5 and 7. Don't send it to anyone.</li>
