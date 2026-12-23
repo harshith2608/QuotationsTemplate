@@ -2424,6 +2424,7 @@ def delete_trial(slug):
 @login_required
 def dismiss_lead(lead_id):
     _link_lead(lead_id, 'dismissed')
+    _stop_ai_call(lead_id)
     audit('lead_dismiss', f'lead #{lead_id}')
     flash('Removed from the list. It\'s under Requests → Not interested if you need it again.', 'ok')
     nxt = request.form.get('next') or ''
@@ -2535,6 +2536,7 @@ def request_followup(lead_id):
         return redirect(url_for('console.requests_page', view=request.form.get('view') or 'due'))
     if status == 'not_interested':
         _link_lead(lead_id, 'dismissed')
+    _stop_ai_call(lead_id)
     audit('lead_followup', f'lead #{lead_id}', console_team.STATUSES[status] + (f', next {next_on}' if next_on else ''))
     flash('Saved.', 'ok')
     nxt = request.form.get('next') or ''
@@ -4138,6 +4140,114 @@ def _book_website_call(form, phone):
                     f'\n\nWhen: {when} (India time)\nWhatsApp: {shown}\nBusiness: {form["business"]}\n'
                     + (f'Note: {form["note"]}\n' if form['note'] else '') + '\nIt\'s on the console\'s Schedule.\n')
     return {'when': when, 'phone': shown}
+
+
+# ── AI calls: an AI assistant phones new website requests and books demos (app/ai_calls.py) ───────────────
+
+def _stop_ai_call(lead_id):
+    """We've dealt with this request ourselves: an AI call still waiting to go out is stopped."""
+    from . import ai_calls
+    try:
+        if ai_calls.cancel(lead_id):
+            audit('ai_call_stopped', f'lead #{lead_id}')
+    except Exception:
+        current_app.logger.exception('AI call not stopped')
+
+
+@console_bp.route('/ai-calls')
+@login_required
+def ai_calls_page():
+    import json
+    from . import ai_calls
+    cfg, rows = ai_calls.settings(), ai_calls.recent()
+    try:
+        names = {l['id']: l for l in load_leads(500) or []}
+    except Exception:
+        names = {}
+    base = (_env('CONSOLE_URL') or request.url_root).rstrip('/')
+    return render_template('console/ai_calls.html', cfg=cfg, missing=ai_calls.missing(), rows=rows, names=names,
+                           totals=ai_calls.totals(), outcomes=ai_calls.OUTCOMES, hours=list(range(ai_calls.EARLIEST, ai_calls.LATEST + 1)),
+                           website=_leads_engine_or_none() is not None, welcome=ai_calls.WELCOME, script=ai_calls.SCRIPT,
+                           tools=[(t['name'], json.dumps(t, indent=2, ensure_ascii=False)) for t in ai_calls.tools(base)],
+                           extractions=ai_calls.EXTRACTIONS, webhook=f'{base}/ai-calls/report', ist=ai_calls.IST,
+                           from_number=bool(_env('BOLNA_FROM_NUMBER')), secret_placeholder=ai_calls.SECRET_PLACEHOLDER)
+
+
+@console_bp.route('/ai-calls/<any(settings, test):action>', methods=['POST'])
+@login_required
+def ai_calls_action(action):
+    from . import ai_calls
+    f = request.form
+    try:
+        if action == 'settings':
+            website = _leads_engine_or_none()
+            cfg, copied = ai_calls.save({'on': f.get('on'), 'from': f.get('from'), 'to': f.get('to'), 'limit': f.get('limit')}, website)
+            audit('ai_calls', None, 'on' if cfg['on'] else 'off')
+            flash(('AI calls are on: new website requests get a call.' if cfg['on'] else 'AI calls are off: you call new requests yourself.')
+                  + ('' if copied else ' The website could not be updated, so save again.'), 'ok' if copied else 'error')
+        else:
+            ai_calls.test_call(f.get('phone'), f.get('name'))
+            audit('ai_calls_test')
+            flash('Your phone should ring within a minute. Nothing you book in a test goes on the Schedule.', 'ok')
+    except (ValueError, ai_calls.CallError) as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('console.ai_calls_page'))
+
+
+@console_bp.route('/ai-calls/start', methods=['POST'])
+def ai_calls_start():
+    """Public: the website, as a request comes in. Its signed token says which one (once per request)."""
+    from flask import jsonify
+    from . import ai_calls, signup
+    lead_id = signup.read_token(request.form.get('t', ''))
+    lead = load_lead(lead_id) if lead_id else None
+    if not lead:
+        return jsonify({'ok': False}), 404
+    done = ai_calls.start(lead, _leads_engine_or_none())
+    if done != 'off':
+        audit('ai_call', f'lead #{lead_id}', done[:200])
+    return jsonify({'ok': done.startswith(('called', 'scheduled')) and done != 'called already'})
+
+
+def _from_bolna():
+    """The JSON Bolna sent, only with our secret."""
+    from . import ai_calls
+    if not ai_calls.secret_ok(request.headers.get('Authorization')):
+        abort(404)
+    found = request.get_json(silent=True, force=True)
+    return found if isinstance(found, dict) else {}
+
+
+@console_bp.route('/ai-calls/free-times', methods=['POST'])
+def ai_calls_free_times():
+    """Public (Bolna's secret): the free demo times, asked by the AI during a call."""
+    from flask import jsonify
+    from . import ai_calls
+    return jsonify(ai_calls.free_times(_from_bolna().get('call_ref')))
+
+
+@console_bp.route('/ai-calls/book', methods=['POST'])
+def ai_calls_book():
+    """Public (Bolna's secret): the AI books the time the person chose."""
+    from flask import jsonify
+    from . import ai_calls
+    d = _from_bolna()
+    try:
+        done = ai_calls.book_demo(d.get('call_ref'), d.get('date'), d.get('time'), load_lead)
+    except Exception:
+        current_app.logger.exception('AI booking failed')
+        done = {'booked': False, 'why': 'Our calendar has a problem. Say our team will message them on WhatsApp to fix the time.'}
+    if done.get('booked'):
+        audit('ai_call_booked', None, done.get('say'))
+    return jsonify(done)
+
+
+@console_bp.route('/ai-calls/report', methods=['POST'])
+def ai_calls_report():
+    """Public (Bolna's secret): how a call is going, and how it ended."""
+    from flask import jsonify
+    from . import ai_calls
+    return jsonify({'ok': True, 'result': ai_calls.finished(_from_bolna(), load_lead)})
 
 
 def _paid_plan(slug):
