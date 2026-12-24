@@ -29,7 +29,7 @@ def switch(on):
 
 r = ask('9811111111')
 ok(f'off: the request comes in, nobody is asked to call ({r.status_code})', r.status_code == 200 and alerts and not calls)
-ok('off: the form and policy are as before', 'AI assistant' not in flat(c.get('/privacy')) and 'AI assistant may call' not in flat(c.get('/free-trial'))
+ok('off: the form is as before; the policy always covers it (we can have one person called by hand)', 'Sarvam AI' in flat(c.get('/privacy')) and 'AI assistant may call' not in flat(c.get('/free-trial'))
    and 'call you within a few hours' in flat(c.get('/free-trial')))
 ok('off: the form asks when to call, and needs an answer', 'name="call_day"' in c.get('/free-trial').text and 'Please choose a day' in ask('9855555555', call_day='').text)
 ok('off, from a page loaded while it was on: still goes through', ask('9866666666', call_day=None, call_part=None, ai_calls='1').status_code == 200 and len(alerts) == 2)

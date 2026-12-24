@@ -54,7 +54,7 @@ def _customer_rows():
 def today_view():
     """{'groups': [(title, link endpoint, [{'text', 'sub', 'href'}])], 'yesterday': {...}, 'month': {...}, 'problems': []}.
     A part that can't be read is named in problems; the rest still shows."""
-    from flask import url_for
+    from flask import has_request_context, url_for
     from . import console, followups, ops, subscription
     today = plan_mod.today()
     groups, problems = [], []
@@ -111,9 +111,11 @@ def today_view():
     def requests():
         rows = [{'phone': c.get('phone'), 'contact': c} for c in contacts.values()]
         due, _ = console._due_requests(rows)
+        if has_request_context():                      # (not for the morning message)
+            console._with_ai_calls(due)
         return [{'text': l.get('company_name') or l['name'],
                  'sub': ('New, asked ' + console.ago(l['created_at'])) if l['view'] == 'new' else 'Call again today',
-                 'href': url_for('console.requests_page', view='due')} for l in due or []]
+                 'href': url_for('console.requests_page', view='due') + f'#lead-{l["id"]}', 'lead_id': l['id'], 'ai': l.get('ai')} for l in due or []]
 
     def ending():
         marks = followups.marks()

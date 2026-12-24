@@ -45,6 +45,11 @@
     <div class="item-actions" style="margin-top:8px">
       <a class="btn btn-sm btn-wa" href="https://wa.me/{{ l.phone }}?text={{ lead_wa.replace('{name}', l.name or '')|urlencode }}" target="_blank" rel="noopener">WhatsApp</a>
       <a class="btn btn-sm" href="tel:+{{ l.phone }}">Call</a>
+      {% if l.ai and l.view in ('new', 'open') %}{% if l.ai[1] %}
+      <form method="post" action="{{ url_for('console.ai_call_lead', lead_id=l.id) }}" data-confirm="{{ 'The AI will phone %s now, or in the morning if it is outside your calling hours. Call them?'|format(l.company_name or l.name) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ back or url_for('console.requests_page', view=view) ~ '#lead-' ~ l.id }}">
+        <button class="btn btn-sm" type="submit">🤖 AI call</button></form>{% endif %}
+      {% if l.ai[0] %}<span class="muted small" style="align-self:center">🤖 {{ l.ai[0] }}</span>{% endif %}{% endif %}
       {% if l.view in ('new', 'open') %}
       <form method="post" action="{{ url_for('console.dismiss_lead', lead_id=l.id) }}" style="margin-left:auto">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

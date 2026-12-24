@@ -22,8 +22,9 @@
     {% if cfg.on %}<button class="btn" name="on" value="1">Save</button><button class="btn btn-primary" name="on" value="0">Switch off</button>
     {% else %}<button class="btn" name="on" value="0">Save</button><button class="btn btn-primary" name="on" value="1" {{ 'disabled' if missing or not website }}>Switch on</button>{% endif %}
   </form>
-  <p class="muted small" style="margin-bottom:0">Requests that come in at night are called the next morning. No answer: it tries again after about half an hour and
-    about 2 hours after that, then it's yours to call. Saving a request yourself (Requests → Save) stops a call still waiting. After the number of requests above it switches itself off, so you can check how it went.</p>
+  <p class="muted small" style="margin-bottom:0">It calls one person at a time; the others wait their turn. Requests that come in at night are called the next morning. No answer: it tries again after about half an hour and
+    about 2 hours after that, then it's yours to call. Saving a request yourself (Requests → Save) stops a call still waiting.
+    To have it call one person, on or off: the 🤖 AI call button by each request on Sales calls, Requests and Today. Those don't count here. After the number of requests above it switches itself off, so you can check how it went.</p>
 </div>
 
 <h2>Try it on your own phone</h2>

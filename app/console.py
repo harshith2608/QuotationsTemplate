@@ -1975,6 +1975,7 @@ def calls_page():
         requests_due, requests_page_ = _page(requests_due, REQUESTS_PER_PAGE, 'rp')
         for l in requests_due:
             l['qr'] = _call_qr(l.get('phone'))
+        _with_ai_calls(requests_due)
     return render_template('console/calls.html', rows=rows, counts=counts, view=view, q=q, views=CALL_VIEWS,
                            all_rows=all_rows, trials_page=trials_page, requests_pg=requests_page_,
                            schedule=schedule, modes=followups.MODES, requests_due=requests_due,
@@ -2622,6 +2623,7 @@ def requests_page():
     shown = [l for l in leads if (l['due'] if view == 'due' else view == 'all' or l['view'] == view)]
     if view in ('due', 'open'):                  # the longest-waiting first
         shown.sort(key=lambda l: (l['next_on'] or date.min, l['created_at'] or datetime.min))
+    _with_ai_calls(shown)
     return render_template('console/requests.html', leads=shown, view=view, views=REQUEST_VIEWS, counts=counts,
                            statuses=console_team.STATUSES, today=today, lead_wa=texts.get('lead_whatsapp')[1],
                            trial_cap=console_team.trial_days_cap(g.console_member) if is_member() else 90)
@@ -4265,6 +4267,49 @@ def _stop_ai_call(lead_id):
             audit('ai_call_stopped', f'lead #{lead_id}')
     except Exception:
         current_app.logger.exception('AI call not stopped')
+
+
+def _with_ai_calls(leads):
+    """Each request's AI call, for its card and the AI call button: l['ai'] = (words, may press?). Nothing until calling is
+    set up, or for someone who can't use it."""
+    from . import ai_calls
+    try:
+        if not leads or not can('console.ai_call_lead') or not _env('SARVAM_API_KEY') or ai_calls.missing():
+            return
+        rows = ai_calls.by_lead([l['id'] for l in leads])
+        for l in leads:
+            l['ai'] = ai_calls.button(rows.get(l['id']))
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('AI calls not read')
+
+
+@console_bp.route('/requests/<int:lead_id>/ai-call', methods=['POST'])
+@login_required
+def ai_call_lead(lead_id):
+    """Our own button: the AI phones this request now (or when our calling hours start)."""
+    from . import ai_calls, console_team
+    lead = load_lead(lead_id)
+    if not lead:
+        abort(404)
+    try:
+        with db.engine.connect() as conn:
+            link = conn.execute(text('SELECT status FROM public.console_lead_links WHERE lead_id = :i'), {'i': lead_id}).scalar()
+        last = (console_team.followups([lead_id]).get(lead_id) or [{}])[0].get('status')
+        if link or last == 'not_interested':
+            raise ValueError('They already have a trial.' if link == 'trial' else "They're under Not interested.")
+        row = ai_calls.call_now(lead)
+        audit('ai_call', f'lead #{lead_id}', 'by hand')
+        who = lead.get('company_name') or lead.get('name')
+        if row['status'] == 'waiting':
+            when = ai_calls.button(row)[0].replace('AI call goes out ', '')
+            flash(f'The AI will call {who}: {when}. Noting the request yourself (Save) stops it.', 'ok')
+        else:
+            flash(f'The AI is calling {who} now. The result comes here and on Telegram.', 'ok')
+    except (ValueError, ai_calls.CallError) as exc:
+        flash(f'Not called: {exc}', 'error')
+    nxt = request.form.get('next') or ''
+    return redirect(nxt if re.match(r'/(requests|calls|today)([?#]|$)', nxt) else url_for('console.requests_page') + f'#lead-{lead_id}')
 
 
 @console_bp.route('/ai-calls')
