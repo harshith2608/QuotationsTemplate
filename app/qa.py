@@ -13,8 +13,9 @@ from html import escape
 from flask import redirect, request
 
 PATH = '/qa-access'
-# Razorpay's calls (webhooks) can't enter a key: they're let through, and each checks Razorpay's own signature
-SIGNED_ENDPOINTS = ('console.platform_webhook', 'projects.razorpay_webhook')
+# Other computers' calls (Razorpay's webhooks; AI calls: the website asking, Sarvam reporting) can't enter a key: they're let
+# through, and each checks a signature of its own
+SIGNED_ENDPOINTS = ('console.platform_webhook', 'projects.razorpay_webhook', 'console.ai_calls_start', 'console.ai_calls_report')
 OPEN_ENDPOINTS = ('main.web_manifest',)   # browsers fetch it without cookies; only a name, colours and an icon
 COOKIE = 'qa_access'
 DAYS = 90

@@ -1104,4 +1104,9 @@ owner alone sees it. What the agent says is kept in Sarvam; docs/ai_calls_agent.
   Requests → Not interested. Anything unclear, and any call Sarvam never reported on within an hour, is yours to call.
 - **It switches itself off** after the number of requests set, so the first run can be judged.
 - **Changed the agent?** Commit it in Sarvam and type the new version number on the page.
+- **Trying it on QA first:** on `qa-console` add `SARVAM_API_KEY` and a new `SIGNUP_SECRET` (not the live one), and set
+  `CONSOLE_URL=https://ops.qa.quote-room.co.in` (never the live address: Sarvam reports the result there). Redeploy, fill in
+  the page and press **Call me**. For the whole way from the form, `qa-www` also needs `SIGNUP_URL=https://ops.qa.quote-room.co.in`
+  and the same `SIGNUP_SECRET`, and `qa-console` the QA website's `LEADS_DATABASE_URL` and key. The calls are real and paid.
+  Second tries and morning calls don't go out by the clock on QA (no `CRON_SECRET` there).
 - **Before real calls:** Sarvam's written answer that the number may be used this way (TRAI rules on automatic calls).

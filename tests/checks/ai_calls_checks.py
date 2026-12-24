@@ -216,3 +216,14 @@ page = c.get('/ai-calls').text
 ok('page: the numbers and names to keep, never the key', 'talked' in page and 'free_times' in page and 'k3y' not in page and copy() == '0')
 with app.app_context(), db.engine.connect() as conn:
     ok('no phone number is kept with the calls', '98000000' not in str(conn.execute(text('SELECT * FROM public.ai_calls')).all()))
+
+# The QA copy: these two get past the QA key (each has its own signature); everything else still asks for it
+os.environ.update(QA_MODE='1', QA_ACCESS_KEY='qa-test-key-123')
+q = create_app('development').test_client()
+r1, r2 = q.post('/ai-calls/start', data={'t': 'junk'}), q.post('/ai-calls/report', json=forged)
+ok('QA: the website and Sarvam get in without the QA key, but not without a signature', r1.status_code == r2.status_code == 404
+   and 'QA key' not in r1.text + r2.text)
+ok('QA: a signed one works', q.post('/ai-calls/report', json={'status': 'busy', 'webhook_config': asked[0][1]['webhook_config']}).json == {'ok': True, 'result': 'noted already'})
+ok('QA: the page itself, and the timer, still ask for the key', q.get('/ai-calls').status_code == q.get('/ai-calls/tick').status_code == q.get('/ai-calls/report').status_code == 401)
+for k in ('QA_MODE', 'QA_ACCESS_KEY'):
+    os.environ.pop(k)
