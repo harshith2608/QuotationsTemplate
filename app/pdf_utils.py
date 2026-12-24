@@ -1487,11 +1487,13 @@ def _rich_flowables(html, dark, styles, compact=False):
 
 
 def _about_page(page_width, palette, styles):
-    """Page 2: the firm's own "About us" (left out when they haven't written one)."""
-    from . import presentation
+    """Page 2: the firm's own "About us": its text, then its photos filling the rest of the page (left out when there's
+    neither)."""
+    from . import item_images, presentation
     content = presentation.content()
     paras = content['about']
-    if not paras and not content['about_html']:
+    ids = presentation.photos()
+    if not paras and not content['about_html'] and not ids:
         return []
     dark = palette[0]
     brand = get_brand()
@@ -1512,6 +1514,10 @@ def _about_page(page_width, palette, styles):
             out.append(Spacer(1, 6))
         else:
             out.append(Paragraph(escape(p).replace('\n', '<br/>'), body))
+    data = item_images.data_for(ids)
+    images = [data[i] for i in ids if i in data]
+    if images:
+        out.append(presentation.photo_block(images))
     out.append(PageBreak())
     return out
 

@@ -58,6 +58,57 @@ c.post('/admin/settings', data={'section': 'documents', 'initial_layout': 'rooms
 empty = pages(f'/projects/{pid}/pdf/customer')
 ok('no About us written: that page is left out; no steps: the usual ones', not any(t.startswith('About ') for t in empty)
    and 'booking advance' in empty[-1] and 'Prepared for' in empty[0] and 'CUSTOMER QUOTATION' in empty[1])
+# Photos under About us: they fill the rest of its page
+from PIL import Image
+def shot(w, h, colour='#8a6'):
+    b = io.BytesIO(); Image.new('RGB', (w, h), colour).save(b, 'JPEG'); b.seek(0); return b
+def save(about='', keep=(), new=()):
+    return c.post('/admin/settings', data={'section': 'documents', 'initial_layout': 'rooms', 'about_us': about, 'next_steps': '',
+        'about_photos_shown': '1', 'about_photo': [str(i) for i in keep],
+        'about_photos_new': [(f, f'p{n}.jpg') for n, f in enumerate(new)]}, content_type='multipart/form-data', follow_redirects=True).text
+def ids():
+    with app.app_context():
+        return presentation.photos()
+def pics(page):
+    return len(page.images)
+reader = lambda: PdfReader(io.BytesIO(c.get(f'/projects/{pid}/pdf/customer').data)).pages
+save('We design homes.', new=[shot(1600, 1200), shot(900, 1600), shot(3000, 2000)])
+three = ids()
+r3 = reader()
+ok('About us photos: saved in order and printed on the About us page itself, no page added', len(three) == 3
+   and 'We design homes.' in r3[1].extract_text() and pics(r3[1]) == 3 and len(r3) == len(empty) + 1)
+s3 = c.get('/admin/settings?tab=documents').text
+ok('Settings shows them, to reorder or remove', all(f'name="about_photo" value="{i}"' in s3 for i in three))
+with app.app_context():
+    from app.models import ItemImage
+    ok('stored at print size, not full size', max(db.session.get(ItemImage, three[2]).width, 0) == presentation.PHOTO_SIDE)
+save('We design homes.', keep=[three[2], three[0], 999999, 'x'])
+ok('reordered and one removed; an id that was never theirs is ignored', ids() == [three[2], three[0]])
+c.post('/admin/settings', data={'section': 'documents', 'initial_layout': 'rooms', 'about_us': 'Same.', 'next_steps': ''})
+ok('a save without the photos part leaves them alone', len(ids()) == 2)
+t = save('Same.', keep=ids(), new=[io.BytesIO(b'not a photo'), shot(800, 600)])
+ok('a file that is not a photo is refused, the good one still added', 'readable photo' in t and len(ids()) == 3)
+t = save('Same.', keep=ids(), new=[shot(800, 600, f'#{n}{n}8') for n in range(5)])
+ok('six at most', len(ids()) == 6 and 'Up to 6 photos' in t)
+save('<p>' + '</p><p>'.join(['A long line about our work and our homes. ' * 3] * 22) + '</p>', keep=ids())
+rl = reader()
+ok('text that fills the page: the photos go on the next one, before the quotation', pics(rl[1]) == 0 and pics(rl[2]) == 6
+   and 'CUSTOMER QUOTATION' in rl[3].extract_text())
+save('', keep=ids()[:1])
+r1 = reader()
+ok('photos without text: the page still prints', r1[1].extract_text().strip().startswith('About ') and pics(r1[1]) == 1)
+save('')
+ok('no text and no photos: the page is left out', ids() == [] and len(reader()) == len(empty))
+good = True
+for sizes in ([(4, 3)], [(3, 4)], [(4, 3)] * 2, [(3, 4), (4, 3), (4, 3)], [(16, 9)] * 4, [(3, 4)] * 5, [(4, 3), (3, 4)] * 3, [(10, 1), (1, 10)]):
+    for height in (150, 330, 640):
+        got = presentation.photo_layout(sizes, 500, height)
+        inside = all(x > -.5 and x + w < 500.5 and y > -.5 and y + h < height + .5 for _, x, y, w, h in got)
+        apart = all(a[1] + a[3] <= b[1] + .5 or b[1] + b[3] <= a[1] + .5 or a[2] + a[4] <= b[2] + .5 or b[2] + b[4] <= a[2] + .5
+                    for k, a in enumerate(got) for b in got[k + 1:])
+        good = good and inside and apart and [g[0] for g in got] == list(range(len(sizes)))
+ok('any mix of photos fits the space, in order, none overlapping', good)
+
 with app.app_context():
     r = price_list.apply(price_list.parse(json.dumps({'options': {'presentation': True},
                                                       'settings': {'about_us': 'From the file.'}}).encode()), replace_settings=True)
