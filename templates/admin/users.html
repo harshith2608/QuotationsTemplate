@@ -1,6 +1,21 @@
 {% extends "base.html" %}
 {% block title %}User Management{% endblock %}
 
+{# Employee or admin, as two choices with what each may do #}
+{% macro role_choice(prefix, chosen) %}
+<div class="mb-3">
+  <div class="form-label fw-medium">Role <span class="text-danger">*</span></div>
+  {% for key, label, icon, about in [('employee', 'Employee', 'bi-person', 'Sees only the quotations they\'re given.'),
+                                     ('admin', 'Admin', 'bi-shield-lock', 'Sees and changes everything, like you: all quotations, rates, settings and users.')] %}
+  <div class="form-check border rounded p-2 ps-5 mb-2">
+    <input class="form-check-input" type="radio" name="role" id="{{ prefix }}-{{ key }}" value="{{ key }}" {{ 'checked' if key == chosen }}>
+    <label class="form-check-label d-block" for="{{ prefix }}-{{ key }}"><i class="bi {{ icon }} me-1"></i><strong>{{ label }}</strong>
+      <span class="d-block small text-muted">{{ about }}</span></label>
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
 {% block content %}
 <div class="d-flex align-items-center justify-content-between mt-3 mb-3">
   <h4 class="mb-0 fw-bold ki-page-title">
@@ -91,7 +106,7 @@
               <button type="button" class="btn btn-outline-primary"
                       data-bs-toggle="modal"
                       data-bs-target="#renameUserModal{{ user.id }}"
-                      title="Rename User">
+                      title="Edit user (name, role)" aria-label="Edit {{ user.username }}">
                 <i class="bi bi-pencil"></i>
               </button>
               <button type="button" class="btn btn-outline-warning"
@@ -135,10 +150,7 @@
               <div class="text-danger small mt-1">{{ err }}</div>
             {% endfor %}
           </div>
-          <div class="mb-3">
-            <label class="form-label fw-medium">Role <span class="text-danger">*</span></label>
-            {{ form.role(class="form-select") }}
-          </div>
+          {{ role_choice('new-role', 'employee') }}
           <div class="mb-3">
             <label class="form-label fw-medium">Password <span class="text-danger">*</span></label>
             {{ form.password(class="form-control", placeholder="Min. 6 characters") }}
@@ -195,6 +207,7 @@
                    maxlength="120" autocomplete="off">
             <div class="form-text">Leave blank to use the username.</div>
           </div>
+          {% if user.id != current_user.id %}{{ role_choice('role' ~ user.id, user.role) }}{% endif %}
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
