@@ -1,7 +1,7 @@
 import hashlib
 import os
 from datetime import datetime
-from flask import Flask, g, url_for
+from flask import Flask, g, request, url_for
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from flask_login import LoginManager
@@ -98,16 +98,20 @@ def create_app(config_name='default'):
             missing = [k for k in needed if not os.environ.get(k)]   # (the QA console: 2FA optional)
             if missing:
                 raise RuntimeError(f"Missing required environment variable(s): {', '.join(missing)}")
-        from .console import console_bp, platform_webhook
+        from .console import ai_calls_report, ai_calls_start, console_bp, platform_webhook
         app.config['SESSION_COOKIE_NAME'] = 'qr_console'
         app.register_blueprint(console_bp)
         csrf.exempt(platform_webhook)                  # Razorpay is the caller (signature-checked)
+        for view in (ai_calls_start, ai_calls_report):
+            csrf.exempt(view)                          # the website and Sarvam (each with our signed reference)
         from .cli import register_cli
         register_cli(app)
         return app
 
     from .marketing import serve_cdn_copy
     app.before_request_funcs.setdefault(None, []).insert(0, serve_cdn_copy)   # website: ad clicks get the CDN's copy
+    # The console's half-hourly timer (vercel.json is shared by every project): answered here without waking a database
+    app.before_request_funcs[None].insert(0, lambda: ('', 404) if request.path == '/ai-calls/tick' else None)
     app.before_request(tenancy.resolve_tenant)
     app.teardown_request(tenancy.release_tenant)
     from .profiles import apply_for_request

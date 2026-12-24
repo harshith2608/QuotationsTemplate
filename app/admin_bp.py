@@ -669,7 +669,11 @@ def _lump_lines():
 def _presentation_texts():
     """About us / Next steps for Settings, when presentation pages are on for this business (else None)."""
     from . import presentation
-    return presentation.texts() if presentation.enabled() else None
+    if not presentation.enabled():
+        return None
+    from . import item_images
+    return dict(presentation.texts(), photos=presentation.photos(), photos_ready=item_images.ready(),
+                max_photos=presentation.MAX_PHOTOS)
 
 
 def _finish_context():
@@ -1322,6 +1326,9 @@ def settings():
             if 'about_us' in request.form:          # presentation pages (shown when turned on from the console)
                 from . import presentation
                 presentation.save_texts(request.form.get('about_us'), request.form.get('next_steps'))
+                if 'about_photos_shown' in request.form:      # the photos under About us: kept ones in order, then new
+                    raws = [f.read() for f in request.files.getlist('about_photos_new') if f and f.filename]
+                    errors.extend(presentation.save_photos(request.form.getlist('about_photo'), raws))
             pdf_look.save(request.form)
             from . import pdf_footer                 # the contact footer (Instagram, WhatsApp, email)
             errors.extend(pdf_footer.save(request.form))

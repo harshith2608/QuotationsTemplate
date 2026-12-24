@@ -523,7 +523,32 @@
            data-placeholder="Who you are, how long you've been doing this, what you're known for, projects you've done."></div>
       <textarea name="about_us" id="about_us" class="form-control mb-1" rows="7">{{ presentation.about_us }}</textarea>
       <div class="form-text mb-3">Headings, bold, colours, alignment and lists print on the PDF as you see them here.
-        Leave it empty to leave the About us page out.</div>
+        Leave it empty{{ ', with no photos,' if presentation.photos_ready }} to leave the About us page out.</div>
+      {% if presentation.photos_ready %}
+      <div class="mb-3" id="aboutPhotos" data-max="{{ presentation.max_photos }}">
+        <input type="hidden" name="about_photos_shown" value="1">
+        <label class="form-label fw-semibold mb-1" for="about_photos_new">Photos under your About us</label>
+        <div class="form-text mt-0 mb-2">Up to {{ presentation.max_photos }}, such as your finished projects, your team or your factory. They
+          fill the empty space below your text, arranged to fit.</div>
+        <div class="d-flex flex-wrap gap-2 mb-2" data-list>
+          {% for i in presentation.photos %}
+          <div class="border rounded p-1 text-center" data-photo>
+            <input type="hidden" name="about_photo" value="{{ i }}">
+            <img src="{{ url_for('projects.item_image', image_id=i) }}" alt="About us photo {{ loop.index }}" class="rounded d-block" style="width:120px;height:90px;object-fit:cover">
+            <div class="btn-group btn-group-sm mt-1">
+              <button type="button" class="btn btn-outline-secondary" data-move="-1" aria-label="Move earlier" title="Move earlier"><i class="bi bi-arrow-left"></i></button>
+              <button type="button" class="btn btn-outline-secondary" data-move="1" aria-label="Move later" title="Move later"><i class="bi bi-arrow-right"></i></button>
+              <button type="button" class="btn btn-outline-danger" data-remove aria-label="Remove photo" title="Remove photo"><i class="bi bi-trash"></i></button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="d-flex flex-wrap gap-2 mb-2" data-new></div>
+        <input type="file" class="form-control form-control-sm" id="about_photos_new" name="about_photos_new" multiple
+               accept="image/jpeg,image/png,image/webp" style="max-width:20rem">
+        <div class="small mt-1" data-note role="status"></div>
+      </div>
+      {% endif %}
       <label class="form-label fw-semibold" for="next_steps">Next steps</label>
       <div class="ki-rich mb-1" data-for="next_steps"
            data-placeholder="1. Go through this quotation and tell us any changes you would like.  2. Confirm the quotation and pay the booking advance.  3. Site measurement, then the final design…"></div>
@@ -1060,6 +1085,58 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css">
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
 <script>
+// Photos under About us: reorder and remove the saved ones; new ones are made smaller here before they're sent (several
+// phone photos together are too big to upload), and shown until saved.
+(function () {
+  const box = document.getElementById('aboutPhotos');
+  if (!box) return;
+  const list = box.querySelector('[data-list]'), fresh = box.querySelector('[data-new]');
+  const input = document.getElementById('about_photos_new'), note = box.querySelector('[data-note]');
+  const max = +box.dataset.max, changed = () => input.dispatchEvent(new Event('input', { bubbles: true }));
+  const saves = [...box.closest('form').querySelectorAll('button[type=submit]')];
+  list.addEventListener('click', e => {
+    const b = e.target.closest('button'), card = b && b.closest('[data-photo]');
+    if (!card) return;
+    if ('remove' in b.dataset) { card.remove(); say('Removed when you save.'); }
+    else if (b.dataset.move === '-1' && card.previousElementSibling) card.previousElementSibling.before(card);
+    else if (b.dataset.move === '1' && card.nextElementSibling) card.nextElementSibling.after(card);
+    changed();
+  });
+  function say(text, bad) { note.textContent = text; note.className = 'small mt-1 ' + (bad ? 'text-danger' : 'text-muted'); }
+  async function smaller(file) {
+    try {
+      const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const s = Math.min(1, 1400 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86));
+      return blob ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
+    } catch (err) { return file; }
+  }
+  input.addEventListener('change', async () => {
+    const room = max - list.querySelectorAll('[data-photo]').length, picked = [...input.files];
+    fresh.innerHTML = '';
+    if (!picked.length) return say('');
+    saves.forEach(b => { b.disabled = true; });
+    say('Getting your photos ready…');
+    try {
+      const dt = new DataTransfer();
+      for (const f of picked.slice(0, Math.max(0, room))) dt.items.add(await smaller(f));
+      input.files = dt.files;
+      for (const f of dt.files) {
+        const im = document.createElement('img');
+        im.src = URL.createObjectURL(f); im.alt = 'New photo'; im.className = 'rounded border';
+        im.style.cssText = 'width:120px;height:90px;object-fit:cover';
+        fresh.appendChild(im);
+      }
+      if (picked.length > room) say(`Up to ${max} photos: the first ${Math.max(0, room)} will be added when you save.`, true);
+      else say(`${dt.files.length} new photo${dt.files.length === 1 ? '' : 's'}: tap Save to add ${dt.files.length === 1 ? 'it' : 'them'}.`);
+    } finally { saves.forEach(b => { b.disabled = false; }); }
+  });
+})();
 // Rich text editors for the presentation pages (app/richtext.py cleans what's saved). Without the script, the plain
 // boxes below them still work.
 (function () {

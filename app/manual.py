@@ -186,6 +186,13 @@ ARTICLES = [
                 'Turn on Your logo as a watermark to put your logo, faint, in the middle of every page of your quotation PDFs (not the title page, which has your logo big already). '
                 'An employee\'s quotation gets it once you approve it.',
                 'Save and open a quotation PDF to see it.']),
+    dict(id='about-photos', title='Add photos to your About us page', link='admin.settings', admin=True, tab='documents',
+         summary='Up to 6 photos under your About us text: they fill the empty space on that page of your quotation PDFs.',
+         tags='about us photos images pictures empty space blank presentation pages projects team factory pdf',
+         steps=['Open Admin → Settings → Quotation PDFs → Presentation pages (if you don\'t see it, ask us to turn it on for you).',
+                'Under your About us text, choose your photos: finished projects, your team or your factory. You can pick several at once.',
+                'Save. They\'re arranged to fit the space below your text, trimmed a little at the edges when needed. If your text fills the page, they go on the next one.',
+                'Use the arrows to change their order, or the bin to remove one, then Save.']),
     dict(id='pdf-footer', title='Your Instagram, WhatsApp, email and website at the bottom of the PDF', link='admin.settings',
          admin=True, tab='documents',
          summary='A contact line at the foot of every page of your quotation PDFs except the first; each one opens when your customer taps it.',
