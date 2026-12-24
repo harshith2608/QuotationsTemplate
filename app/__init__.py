@@ -98,12 +98,10 @@ def create_app(config_name='default'):
             missing = [k for k in needed if not os.environ.get(k)]   # (the QA console: 2FA optional)
             if missing:
                 raise RuntimeError(f"Missing required environment variable(s): {', '.join(missing)}")
-        from .console import ai_calls_book, ai_calls_free_times, ai_calls_report, ai_calls_start, console_bp, platform_webhook
+        from .console import console_bp, platform_webhook
         app.config['SESSION_COOKIE_NAME'] = 'qr_console'
         app.register_blueprint(console_bp)
         csrf.exempt(platform_webhook)                  # Razorpay is the caller (signature-checked)
-        for view in (ai_calls_start, ai_calls_free_times, ai_calls_book, ai_calls_report):
-            csrf.exempt(view)                          # the website (signed token) and Bolna (its secret)
         from .cli import register_cli
         register_cli(app)
         return app
