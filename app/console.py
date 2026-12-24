@@ -28,7 +28,7 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 from urllib.parse import quote, urlencode, urlsplit
 
-from flask import (Blueprint, Response, abort, current_app, flash, g, has_request_context, redirect, render_template, request,
+from flask import (Blueprint, Response, abort, current_app, flash, g, has_request_context, jsonify, redirect, render_template, request,
                    session, url_for)
 from sqlalchemy import create_engine, text
 from werkzeug.security import check_password_hash
@@ -2148,6 +2148,16 @@ def _email_drafts_trial(t):
     return out, pick, followups.stage_of(t2) or ''
 
 
+def _trial_email(t, contact):
+    """Where to email a trial: the address in its Settings → Company, else the one on its request."""
+    to = ''
+    if t['status'] == 'active':
+        from .models import AppSetting
+        with tenancy.tenant_context(t['slug'], t['schema_name']):
+            to = AppSetting.get('company_email', '') or ''
+    return to or contact['email']
+
+
 def _email_drafts_lead(lead):
     from . import emails, signup, texts
     out = []
@@ -2164,7 +2174,7 @@ def _email_drafts_lead(lead):
 @console_bp.route('/email', methods=['GET', 'POST'])
 @login_required
 def email_compose():
-    """Write an email to a trial (?slug=), a trial request (?lead=) or anyone; sent from hello@ with a copy there,
+    """Write an email to a trial (?slug=), a trial request (?lead=), a customer (?customer=) or anyone; sent from hello@ with a copy there,
     and you can see if it's opened (app/emails.py)."""
     from . import emails, mailer
     slug = (request.values.get('slug') or '').strip()
@@ -2173,16 +2183,17 @@ def email_compose():
     lead = load_lead(lead_id) if lead_id else None
     if lead_id and not lead:
         abort(404)
+    customer = None
+    if request.values.get('customer') and not (t or lead):
+        if not can('console.customer_detail'):
+            abort(403)
+        customer = _customer_or_404(request.values['customer'].strip())
     to, name, drafts, suggested, sent, back, stage = '', '', [], 'custom', [], url_for('console.dashboard'), ''
 
     if t:
         contact = trial_contact(t)
         name = contact['name']
-        if t['status'] == 'active':
-            from .models import AppSetting
-            with tenancy.tenant_context(slug, t['schema_name']):
-                to = AppSetting.get('company_email', '') or ''
-        to = to or contact['email']
+        to = _trial_email(t, contact)
         lead_id = lead_id or contact['lead_id']
         drafts, suggested, stage = _email_drafts_trial(t) if t['status'] == 'active' else ([], 'custom', '')
         sent = emails.for_trial(slug, contact['lead_id'])
@@ -2191,7 +2202,11 @@ def email_compose():
         to, name = lead.get('email') or '', _first_name(lead.get('name'))
         drafts, suggested = _email_drafts_lead(lead)
         sent = emails.for_lead(lead_id)
-    if not (t or lead):
+    if customer:
+        to, name = (request.args.get('to') or '').strip()[:200], _first_name(contact_name(customer['slug']))
+        sent = emails.for_trial(customer['slug'])
+        back = url_for('console.customer_detail', slug=customer['slug'])
+    elif not (t or lead):
         to = (request.args.get('to') or '').strip()[:200]           # e.g. a paying customer's email
         name = (request.args.get('name') or '').strip()[:60]
     if not drafts:
@@ -2209,20 +2224,61 @@ def email_compose():
             problem = 'Write a subject and a message.'
         if problem:
             flash(problem, 'error')
-        elif emails.send(to, subject, body, kind='console', slug=slug or None, lead_id=lead_id,
-                         buttons={t['url']: 'Open your app'} if t and t.get('url') else None):
+        elif emails.send(to, subject, body, kind='console', slug=slug or (customer or {}).get('slug'), lead_id=lead_id,
+                         buttons={t['url']: 'Open your app'} if t and t.get('url')
+                         else {_customers().app_url(customer['slug']): 'Open your app'} if customer else None):
             if t:
                 from . import followups
                 followups.log(slug, stage, 'email', subject)
-            audit('email_sent', slug or (f'lead {lead_id}' if lead_id else None), f'{mailer.mask(to)}: {subject}'[:300])
+            audit('email_sent', slug or (f'lead {lead_id}' if lead_id else (customer or {}).get('slug')), f'{mailer.mask(to)}: {subject}'[:300])
             flash(f'Email sent to {to}. You\'ll see here when it\'s opened.', 'ok')
-            return redirect(request.full_path if (t or lead) else url_for('console.email_compose'))
+            return redirect(request.full_path if (t or lead or customer) else url_for('console.email_compose'))
         else:
             flash('The email could not be sent. Check the mail settings and try again.', 'error')
-        return render_template('console/email.html', t=t, lead=lead, to=to, name=name, drafts=drafts, suggested=suggested,
-                               sent=sent, back=back, form={'subject': subject, 'body': body})
-    return render_template('console/email.html', t=t, lead=lead, to=to, name=name, drafts=drafts, suggested=suggested,
-                           sent=sent, back=back, form=None)
+        return render_template('console/email.html', t=t, lead=lead, customer=customer, to=to, name=name, drafts=drafts,
+                               suggested=suggested, sent=sent, back=back, form={'subject': subject, 'body': body})
+    return render_template('console/email.html', t=t, lead=lead, customer=customer, to=to, name=name, drafts=drafts,
+                           suggested=suggested, sent=sent, back=back, form=None)
+
+
+# "Email this message" under a "Message for the customer" (a new password, a customer's login, thank you for subscribing)
+MESSAGE_SUBJECTS = {'password': 'Your new {} password', 'login': 'Your {} app is ready', 'thanks': 'Thank you for subscribing to {}'}
+
+
+def _mail_message(endpoint, slug, kind, to):
+    from . import mailer
+    return dict(url=url_for(endpoint, slug=slug), kind=kind, to=to or '') if mailer.enabled() and can(endpoint) else None
+
+
+def _send_message(slug, url):
+    """Send it and answer in JSON: the page stays open, as the password on it is shown only once. The words with a
+    password in them are not copied to hello@, and only the subject is kept."""
+    from . import emails, mailer
+    f = request.form
+    kind, to = f.get('kind', ''), f.get('to', '').strip()[:120]
+    body = f.get('body', '').replace('\r', '').strip()[:5000]
+    if kind not in MESSAGE_SUBJECTS or not body:
+        return jsonify(ok=False, message='There is no message to send.'), 400
+    if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', to):
+        return jsonify(ok=False, message='Enter a valid email address.'), 400
+    if not emails.send(to, MESSAGE_SUBJECTS[kind].format(_product()), body, kind='message', slug=slug, bcc=kind == 'thanks',
+                       buttons={url: 'Open your app'}):
+        return jsonify(ok=False, message='The email could not be sent. Try again, or send it on WhatsApp.'), 502
+    audit('email_sent', slug, f'{mailer.mask(to)}: {MESSAGE_SUBJECTS[kind].format(_product())}')
+    return jsonify(ok=True, message=f'Emailed to {to}.')
+
+
+@console_bp.route('/trials/<slug>/email-message', methods=['POST'])
+@login_required
+def trial_email_message(slug):
+    return _send_message(slug, _trial_or_404(slug)['url'])
+
+
+@console_bp.route('/customers/<slug>/email-message', methods=['POST'])
+@login_required
+def customer_email_message(slug):
+    _customer_or_404(slug)
+    return _send_message(slug, _customers().app_url(slug))
 
 
 @console_bp.route('/follow-ups/<slug>/mark', methods=['POST'])
@@ -2275,9 +2331,11 @@ def reset_password(slug):
     st = t['status_obj']
     message = (f"Hi! Your new {_product()} password is ready.\n\nOpen: {t['url']}\nUsername: {username}\n"
                f"Password: {password}")
+    contact = trial_contact(t)
     return render_template('console/result.html', title=f'New password for "{slug}"',
                            trial=dict(t, username=username, password=password, ends_on=st.ends_on if st else None),
-                           message=message, wa_url='', phone='')
+                           message=message, wa_url=_wa_link(contact['phone'], message), phone=contact['phone'],
+                           mail_message=_mail_message('console.trial_email_message', slug, 'password', _trial_email(t, contact)))
 
 
 @console_bp.route('/trials/<slug>/unlock', methods=['POST'])
@@ -2980,6 +3038,11 @@ def customers_create():
     return redirect(url_for('console.customer_detail', slug=row['slug']))
 
 
+def _mail_of(info):
+    """The first email address in full_contact()."""
+    return next((value for _, value, kind, _ in info if kind == 'mail'), '')
+
+
 def _customer_or_404(slug):
     row = _customers().get(slug)
     if not row:
@@ -3052,7 +3115,9 @@ def customer_detail(slug):
                            head=c.head_revision(), admins=admins, locked=locked, live_error=live_error,
                            pooler_note=secrets_.get('pooler_note'), history=history, url=c.app_url(slug),
                            badge=c.plan_badge(row), boq=boq_state, contact_name=contact_name(slug),
-                           reminder=reminder)
+                           reminder=reminder, mail_message=_mail_message(
+                               'console.customer_email_message', slug, 'login' if password else 'thanks',
+                               pay_email or _mail_of(info)) if message else None)
 
 
 @console_bp.route('/customers/<slug>/retry', methods=['POST'])
@@ -3146,10 +3211,12 @@ def customer_reset_password(slug):
     message = (f"Hi! Your new {_product()} password is ready.\n\nOpen: {c.app_url(slug)}\nUsername: {username}\n"
                f"Password: {password}")
     row = c.get(slug)
+    info = full_contact([slug, row.get('source_trial')], c.open_customer(slug), extra_phone=row.get('phone') or '')
     return render_template('console/result.html', title=f'New password for "{slug}"',
                            trial={'slug': slug, 'url': c.app_url(slug), 'username': username, 'password': password,
                                   'ends_on': row['ends_on']}, message=message,
-                           wa_url=_wa_link(row['phone'], message), phone=row['phone'], manage_endpoint='customer_detail')
+                           wa_url=_wa_link(row['phone'], message), phone=row['phone'], manage_endpoint='customer_detail',
+                           mail_message=_mail_message('console.customer_email_message', slug, 'password', _mail_of(info)))
 
 
 @console_bp.route('/customers/<slug>/unlock', methods=['POST'])

@@ -922,6 +922,12 @@ try:
        and _pw not in str(_row) and _pw not in _aud and 'rijal@' not in _aud)
     _r3 = signed.post('/trials/mail-login/email-login', data=dict(_d, to='nope'))
     ok('…a bad address: nothing sent, the login is still on the page', len(_mails) == 1 and 'valid email' in _r3.text and _pw in _h.unescape(_r3.text))
+    _r4 = signed.post('/trials/mail-login/reset-password', data={})
+    ok('New password for a trial: WhatsApp and Email this message, to the address in its Settings', 'Email this message' in _r4.text
+       and 'value="rijal@creative.example"' in _r4.text and '/trials/mail-login/email-message' in _r4.text and '919800000077' in _r4.text)
+    _r5 = signed.post('/trials/mail-login/email-message', data={'to': 'rijal@creative.example', 'kind': 'password', 'body': 'Hi! Password: abc-123'})
+    ok('…sent with no copy to hello@', _r5.get_json()['ok'] and len(_mails) == 2 and _mails[1][3].get('bcc') is None and 'abc-123' in _mails[1][2])
+    _mails.pop()
     ok('…only signed in', anon.post('/trials/mail-login/email-login', data=_d).status_code == 302 and len(_mails) == 1)
 finally:
     _ml.send = _real_send

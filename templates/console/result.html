@@ -19,6 +19,7 @@
     <button class="btn" type="button" data-copy="#msg">Copy message</button>
     {% if not mail %}<a class="btn" href="{{ url_for('console.' ~ (manage_endpoint or 'trial_detail'), slug=trial.slug) }}">Manage {{ trial.slug }}</a>{% endif %}
   </div>
+  {% if mail_message %}{% include 'console/_email_message.html' %}{% endif %}
   {% if mail %}
   <form method="post" action="{{ url_for('console.trial_email_login', slug=trial.slug) }}" class="row" style="align-items:flex-end">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -328,6 +328,31 @@ m2 = re.search(r'Password:</strong> <span class="secret">([^<]+)</span>', r.text
 with create_engine(s2['direct_url'].replace('postgresql://', 'postgresql+psycopg2://')).connect() as conn:
     h2 = conn.execute(text("select password_hash from users where username='boss'")).scalar()
 ok('reset admin password works', m2 and check_password_hash(h2, m2.group(1)) and not check_password_hash(h2, m.group(1)))
+# Emailing a customer: from their page, and the words under "Message for the customer"
+_ebox = _rt.mkdtemp(); os.environ['MAIL_OUTBOX_DIR'] = _ebox
+_em_out = lambda: [_re.message_from_bytes(open(f, 'rb').read()) for f in sorted(_rg.glob(_ebox + '/*.eml'), key=os.path.getmtime)]
+t = c.get('/customers/acme').text
+ok('the customer page always has Send an email', '/email?customer=acme' in t and 'Send an email' in t)
+t = c.get('/email?customer=acme').text
+ok('…to that customer, back to their page', '>← ' in t and 'href="/customers/acme"' in t and 'Emails to them' in t
+   and c.get('/email?customer=nobody').status_code == 404)
+r = c.post('/email?customer=acme', data={'to': 'boss@acme.example', 'subject': 'A question', 'body': 'Hi,\n\nHow is it going?'}, follow_redirects=True)
+ok('…sent, and listed there to see if it is opened', 'Email sent to boss@acme.example' in r.text and 'A question' in r.text
+   and 'not yet' in r.text and len(_em_out()) == 1)
+r = c.post('/customers/acme/reset-password', data={})
+m2 = re.search(r'Password:</strong> <span class="secret">([^<]+)</span>', r.text)
+ok('a new password: Email this message on the page too', 'Email this message' in r.text and '/customers/acme/email-message' in r.text)
+r = c.post('/customers/acme/email-message', data={'to': 'boss@acme.example', 'kind': 'password', 'body': f'Hi!\n\nUsername: boss\nPassword: {m2.group(1)}'})
+_m = _em_out()[-1]
+ok('…emailed, with no copy to hello@ (it has a password)', r.get_json()['ok'] and _m['Subject'] == 'Your new QuoteRoom password' and _m['Bcc'] is None
+   and m2.group(1) in next(x for x in _m.walk() if x.get_content_type() == 'text/plain').get_payload(decode=True).decode())
+r = c.post('/customers/acme/email-message', data={'to': 'boss@acme.example', 'kind': 'thanks', 'body': 'Hi! Thank you for subscribing.'})
+ok('…the thank-you message has a copy in hello@', r.get_json()['ok'] and _em_out()[-1]['Bcc'])
+_n = len(_em_out())
+ok('…a bad address, no words or an unknown kind: not sent', all(c.post('/customers/acme/email-message', data=d).status_code == 400 for d in (
+    {'to': 'nope', 'kind': 'thanks', 'body': 'x'}, {'to': 'a@b.example', 'kind': 'thanks', 'body': ''},
+    {'to': 'a@b.example', 'kind': 'x', 'body': 'x'})) and len(_em_out()) == _n)
+os.environ.pop('MAIL_OUTBOX_DIR', None)
 LIVE['acme'] = {'database': 'c_acme', 'user': 'r_acme', 'flask_env': 'production', 'admins': ['boss']}
 r = c.post('/customers/acme/diagnose', data={'password': m2.group(1)})
 ok('Diagnose: same database, settings present, password matches', r.text.count('>problem<') == 0

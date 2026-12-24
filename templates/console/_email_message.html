@@ -1,0 +1,25 @@
+{# Under a "Message for the customer" (#msg): email those words. Needs mail_message {url, to, kind}. The page stays as it is: a password on it is shown only once. #}
+<form method="post" action="{{ mail_message.url }}" class="row" id="mailMessage" style="align-items:flex-end">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="kind" value="{{ mail_message.kind }}">
+  <div class="grow"><label for="mm-to">Their email</label>
+    <input id="mm-to" type="email" name="to" value="{{ mail_message.to }}" required maxlength="120" placeholder="name@company.com"></div>
+  <button class="btn btn-primary" type="submit">Email this message</button>
+</form>
+<p class="small" id="mm-result" role="status" style="margin:0" hidden></p>
+<script>
+document.getElementById('mailMessage').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, b = f.querySelector('button'), out = document.getElementById('mm-result');
+  const data = new FormData(f);
+  data.append('body', document.getElementById('msg').value);
+  b.disabled = true; b.textContent = 'Sending…';
+  let ok = false, words = "Couldn't send it. Check your connection and try again.";
+  try {
+    const r = await fetch(f.action, {method: 'POST', body: data});
+    const j = await r.json(); ok = j.ok; words = j.message;
+  } catch (err) {}
+  out.hidden = false; out.textContent = (ok ? '✓ ' : '') + words; out.style.color = ok ? '' : 'var(--bad)';
+  b.disabled = false; b.textContent = ok ? 'Send again' : 'Email this message';
+});
+</script>
