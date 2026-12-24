@@ -51,7 +51,7 @@ PERMS = [
     ('requests', 'Sales', 'Requests', 'Everyone who filled in the website form: call, WhatsApp, notes, next call date',
      {'console.requests_page', 'console.request_followup', 'console.dismiss_lead', 'console.restore_lead'}),
     ('requests_trial', 'Sales', 'Set up trials', 'Make a trial for a request (up to the days you choose below)',
-     {'console.create_trial'}),
+     {'console.create_trial', 'console.trial_email_login'}),
     ('calls', 'Sales', 'Sales calls', 'The call list and call notes, demo bookings',
      {'console.calls_page', 'console.calls_mode', 'console.calls_log', 'console.calls_demo'}),
     ('trials_see', 'Trials', 'See trials', 'The trials list and each trial\'s page, the follow-ups list',

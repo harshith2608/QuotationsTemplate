@@ -896,6 +896,37 @@ ok('…sent from hello@ with a copy there, logged as a follow-up', r.status_code
    and mine[0]['Bcc'] and 'Quick question' in signed.get('/trials/fu-new').text)
 ok('…a bad address is refused', 'valid email' in signed.post('/email?slug=fu-new', data={'to': 'nope', 'subject': 'x', 'body': 'y'},
                                                            follow_redirects=True).text)
+
+# The page after Create trial: their login by email, at a click
+from app import mailer as _ml
+_real_send, _mails = _ml.send, []
+_ml.send = lambda to, subject, text_, **kw: (_mails.append((to, subject, text_, kw)), True)[1]
+try:
+    _r = signed.post('/trials', data={'slug': 'mail-login', 'days': '7', 'name': 'Rijal Shah', 'company': 'Creative & Co',
+                                      'phone': '919800000077', 'email': 'rijal@creative.example'})
+    _pw = _h.unescape(re.search(r'name="password" value="([^"]+)"', _r.text).group(1))
+    _d = {'to': 'rijal@creative.example', 'username': 'admin', 'password': _pw, 'name': 'Rijal Shah', 'company': 'Creative & Co', 'phone': '919800000077'}
+    ok('after Create trial: a button to email their login, to the address on the form; nothing sent by itself', 'Email their login' in _r.text
+       and 'name="to" value="rijal@creative.example"' in _r.text and not _mails)
+    _r2 = signed.post('/trials/mail-login/email-login', data=_d)
+    _to, _sub, _txt, _kw = _mails[-1]
+    ok('…the email has their app, username, password and trial end, and no copy is kept in hello@', _to == 'rijal@creative.example'
+       and _pw in _txt and 'https://mail-login.quote-room.test/login?u=admin' in _txt and 'Hello Rijal' in _txt
+       and 'for Creative & Co' in _txt and '{' not in _sub + _txt and _kw.get('bcc') is None and 'Open your app' in _kw['html'])
+    ok('…the page comes back with the login and WhatsApp still there', 'Emailed to rijal@creative.example' in _r2.text
+       and _pw in _h.unescape(_r2.text) and '919800000077' in _r2.text and 'Send again' in _r2.text)
+    with app.app_context():
+        _row = db.session.execute(text("SELECT * FROM public.console_emails WHERE slug = 'mail-login'")).mappings().all()
+        _aud = db.session.execute(text("SELECT detail FROM public.console_audit WHERE action = 'trial_login_email'")).scalar()
+    ok('…kept on the trial to see if it is opened; the password is in neither that nor Activity', len(_row) == 1
+       and _pw not in str(_row) and _pw not in _aud and 'rijal@' not in _aud)
+    _r3 = signed.post('/trials/mail-login/email-login', data=dict(_d, to='nope'))
+    ok('…a bad address: nothing sent, the login is still on the page', len(_mails) == 1 and 'valid email' in _r3.text and _pw in _h.unescape(_r3.text))
+    ok('…only signed in', anon.post('/trials/mail-login/email-login', data=_d).status_code == 302 and len(_mails) == 1)
+finally:
+    _ml.send = _real_send
+    with app.app_context():
+        _ops.delete_trial('mail-login')
 lp = signed.get(f'/email?lead={self_id}').text
 ok('Email a trial request: the set-up link again (a fresh one), to the address they gave', 'Set-up link again' in lp
    and '/start?t=' in lp and 'meera@shahstudio.example' in lp)

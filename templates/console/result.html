@@ -17,7 +17,20 @@
   <div class="row">
     {% if wa_url %}<a class="btn btn-wa" href="{{ wa_url }}" target="_blank" rel="noopener">Send on WhatsApp to +{{ phone }}</a>{% endif %}
     <button class="btn" type="button" data-copy="#msg">Copy message</button>
-    <a class="btn" href="{{ url_for('console.' ~ (manage_endpoint or 'trial_detail'), slug=trial.slug) }}">Manage {{ trial.slug }}</a>
+    {% if not mail %}<a class="btn" href="{{ url_for('console.' ~ (manage_endpoint or 'trial_detail'), slug=trial.slug) }}">Manage {{ trial.slug }}</a>{% endif %}
   </div>
+  {% if mail %}
+  <form method="post" action="{{ url_for('console.trial_email_login', slug=trial.slug) }}" class="row" style="align-items:flex-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="username" value="{{ trial.username }}"><input type="hidden" name="password" value="{{ trial.password }}">
+    {% for k in ('name', 'company', 'phone', 'lead_id') %}<input type="hidden" name="{{ k }}" value="{{ mail[k] }}">{% endfor %}
+    <div class="grow"><label for="mail-to">Their email</label>
+      <input id="mail-to" type="email" name="to" value="{{ mail.to }}" required maxlength="120" placeholder="name@company.com"></div>
+    <button class="btn {{ '' if emailed else 'btn-primary' }}" type="submit">{{ 'Send again' if emailed else 'Email their login' }}</button>
+  </form>
+  {% if emailed %}<p class="small" role="status" style="margin:0"><strong>✓ Emailed to {{ emailed }}.</strong> The trial's page shows when it's opened.</p>
+  {% else %}<p class="muted small" style="margin:0">The email has the same login, with a button that opens their app. The wording is under Messages.</p>{% endif %}
+  <div><a class="btn" href="{{ url_for('console.trial_detail', slug=trial.slug) }}">Manage {{ trial.slug }}</a></div>
+  {% endif %}
 </div>
 {% endblock %}

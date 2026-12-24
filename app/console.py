@@ -617,13 +617,27 @@ def _tutorials_line():
     return f"New here? Short setup videos (start with the 4-minute walkthrough): {_site_url()}/tutorials\n\n"
 
 
-def _welcome_message(name, url, username, password, ends_on, company=''):
-    from . import texts
+def _welcome_values(url, username, password, ends_on, company):
     ready = (f"I've already put in {company} and your contact details, so your quotations carry your name. "
              "Add your logo, full address and GSTIN in Settings → Company, and your own rates in Rates.\n\n") if company else ''
-    return texts.render('trial_welcome', hello=f'Hi {name}!' if name else 'Hi!', product=_product(),
-                        for_company=f' for {company}' if company else '', url=url, username=username, password=password,
-                        company_note=ready, tutorials=_tutorials_line(), ends_on=ends_on.strftime('%d %b %Y'))[1]
+    return dict(product=_product(), for_company=f' for {company}' if company else '', url=url, username=username,
+                password=password, company_note=ready, tutorials=_tutorials_line(), ends_on=ends_on.strftime('%d %b %Y'))
+
+
+def _welcome_message(name, url, username, password, ends_on, company=''):
+    from . import texts
+    return texts.render('trial_welcome', hello=f'Hi {name}!' if name else 'Hi!',
+                        **_welcome_values(url, username, password, ends_on, company))[1]
+
+
+def _trial_ready_page(t, name, company, phone, email, lead_id, emailed=''):
+    """The page after Create trial: the login (shown only now), and buttons to send it on WhatsApp or by email."""
+    from . import mailer
+    message = _welcome_message(name, t['url'], t['username'], t['password'], t['ends_on'], company)
+    return render_template('console/result.html', title=f'Trial "{t["slug"]}" is ready', trial=t, message=message,
+                           wa_url=_wa_link(phone, message), phone=phone, emailed=emailed,
+                           mail=dict(name=name, company=company, phone=phone, to=email, lead_id=lead_id or '')
+                           if mailer.enabled() else None)
 
 
 def _on_computer():
@@ -1672,9 +1686,41 @@ def create_trial():
         _link_lead(lead_id, 'trial', t['slug'])
         _link_referral(partner, t['slug'], company, lead_id)
     audit('trial_create', t['slug'], f'{days} days' + (f', lead #{lead_id}' if lead_id else ''))
-    message = _welcome_message(name, t['url'], t['username'], t['password'], t['ends_on'], company)
-    return render_template('console/result.html', title=f'Trial "{t["slug"]}" is ready', trial=t,
-                           message=message, wa_url=_wa_link(phone, message), phone=phone)
+    return _trial_ready_page(t, name, company, phone, email, lead_id)
+
+
+@console_bp.route('/trials/<slug>/email-login', methods=['POST'])
+@login_required
+def trial_email_login(slug):
+    """"Email it" on the page after Create trial: the login by email. The page sends back the password it shows (only
+    its hash is kept), so the same page comes back with it. No copy to hello@: it has a password in it."""
+    from . import emails, mailer, texts
+    t = _trial_or_404(slug)
+    f = request.form
+    username, password = f.get('username', '').strip()[:80], f.get('password', '')[:200]
+    if not username or not password or not t['status_obj'] or not t['status_obj'].ends_on:
+        abort(400)
+    name, company = f.get('name', '').strip()[:80], f.get('company', '').strip()[:80]
+    phone, lead_id = re.sub(r'\D', '', f.get('phone', ''))[:15], f.get('lead_id', type=int)
+    to = f.get('to', '').strip()[:120]
+    t = dict(t, username=username, password=password, ends_on=t['status_obj'].ends_on)
+    sent = False
+    if not mailer.enabled():
+        flash("Email isn't set up on the console (PLATFORM_SMTP_* in Vercel).", 'error')
+    elif not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', to):
+        flash('Enter a valid email address.', 'error')
+    else:
+        url = app_login_url(slug, username)
+        first = _first_name(name)
+        subject, body = texts.render('trial_ready_email', hello=f'Hello {first}' if first else 'Hello',
+                                     **_welcome_values(url, username, password, t['ends_on'], company))
+        sent = emails.send(to, subject, body, kind='trial_login', slug=slug, lead_id=lead_id, bcc=False,
+                           buttons={url: 'Open your app'})
+        if sent:
+            audit('trial_login_email', slug, mailer.mask(to))
+        else:
+            flash('The email could not be sent. Try again, or send it on WhatsApp.', 'error')
+    return _trial_ready_page(t, name, company, phone, to, lead_id, emailed=to if sent else '')
 
 
 def _trial_or_404(slug):
