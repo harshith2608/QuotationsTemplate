@@ -217,6 +217,44 @@ ok('page: the numbers and names to keep, never the key', 'talked' in page and 'f
 with app.app_context(), db.engine.connect() as conn:
     ok('no phone number is kept with the calls', '98000000' not in str(conn.execute(text('SELECT * FROM public.ai_calls')).all()))
 
+# Our own button: one request, with the switch off
+with crypto.using_key(LEADS_KEY), le.begin() as conn:
+    conn.execute(Lead.__table__.insert(), [dict(id=i, name=f'Hand{i}', phone=f'9197777777{i}', business_type='interiors', company_name=f'HandFirm{i}') for i in range(30, 37)])
+def press(i, nxt='/calls'):
+    return c.post(f'/requests/{i}/ai-call', data={'next': nxt}, follow_redirects=True)
+with app.app_context():
+    used_before = ai_calls.used()
+n = len(asked)
+c.post('/requests/30/follow-up', data={'status': 'contacted', 'note': 'Spoke last week'})
+page = flat(press(30))
+ok('button: calls them now, switch off', len(asked) == n + 1 and asked[-1][1]['user_config'] == {'user_phone_number': '+919777777730'} and 'The AI is calling HandFirm30 now' in page)
+ok('…pressed twice: one call', 'already calling them' in flat(press(30)) and len(asked) == n + 1)
+ok('…the button is on Sales calls, Requests and Today', all('/requests/31/ai-call' in c.get(p).text for p in ('/calls', '/requests?view=all', '/today')) and 'AI is calling now' in c.get('/requests?view=all').text)
+ok('…its result counts over our older notes', result(n + 1, outcome='not_interested') == 'not_interested' and note(30)['status'] == 'not_interested')
+ok("…not when they're not interested", "under Not interested" in flat(press(30)) and len(asked) == n + 1)
+press(31); result(n + 2, 'no_answer'); later(); tick()
+ok('…no answer: tried again, though the switch is off', len(asked) == n + 3 and result(n + 3, outcome='call_later') == 'callback')
+ok('…can be called again later, from the start', 'is calling HandFirm31' in flat(press(31)) and len(asked) == n + 4 and row(31)['tries'] == 1 and row(31)['outcome'] is None)
+ok('…an old report on the earlier call changes nothing', result(n + 3, outcome='do_not_call') == 'noted already' and row(31)['status'] == 'calling')
+ok('…and that books too', result(n + 4, outcome='demo_booked', demo_time=stamp(b)) == 'demo' and note(31)['status'] == 'demo_booked' and 'already have a demo' in flat(press(31)))
+press(32); result(len(asked), outcome='do_not_call'); sql("DELETE FROM public.lead_followups WHERE lead_id = 32")
+ok("…never after \"don't call me\"", 'asked us not to call' in flat(press(32)) and '/requests/32/ai-call' not in c.get('/requests?view=all').text)
+n, told_ = len(asked), len(sent); fail.append('Sarvam said: no balance'); page = flat(press(33)); fail.clear()
+ok('…Sarvam says no: shown on the page, no Telegram, can be pressed again', 'Not called: Sarvam said: no balance' in page and len(sent) == told_ and 'is calling HandFirm33' in flat(press(33)))
+ai_calls.call_at = lambda cfg, when=None: (when or datetime.utcnow()) + timedelta(hours=9)
+n = len(asked); page = flat(press(34))
+ok('…at night: waits for the morning, and says when', 'The AI will call HandFirm34: ' in page and len(asked) == n and row(34)['status'] == 'waiting' and 'AI call goes out ' in page)
+ai_calls.call_at = lambda cfg, when=None: when or datetime.utcnow()
+c.post('/requests/34/follow-up', data={'status': 'contacted'})
+ok('…noting it ourselves stops it', row(34)['outcome'] == 'cancelled')
+with app.app_context():
+    ok("…these don't use up the trial run", ai_calls.used() == used_before)
+ok('…an unknown request, or another site to go back to', c.post('/requests/9999/ai-call').status_code == 404 and c.post('/requests/33/ai-call', data={'next': '//evil.example'}).headers['Location'].startswith('/requests'))
+ok('…the owner only', anon.post('/requests/35/ai-call').status_code == 302 and 'console.ai_call_lead' in console_team.OWNER_ONLY and len(asked) == n)
+key_ = os.environ.pop('SARVAM_API_KEY')
+ok('…no button until calling is set up', '/ai-call"' not in c.get('/requests?view=all').text + c.get('/calls').text + c.get('/today').text and 'Still to add' in flat(press(35)))
+os.environ['SARVAM_API_KEY'] = key_
+
 # The QA copy: these two get past the QA key (each has its own signature); everything else still asks for it
 os.environ.update(QA_MODE='1', QA_ACCESS_KEY='qa-test-key-123')
 q = create_app('development').test_client()

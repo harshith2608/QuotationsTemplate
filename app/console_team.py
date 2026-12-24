@@ -110,7 +110,7 @@ DEFAULT_PERMS = ('requests', 'requests_trial', 'customers_see')
 # Never for a team member, whatever is ticked: Team itself, a customer's database link and key, database updates,
 # Today, Spends and Sources (the business's own money)
 OWNER_ONLY = {'console.team_page', 'console.team_action', 'console.customer_reveal', 'console.updates',
-              'console.ai_calls_page', 'console.ai_calls_action',
+              'console.ai_calls_page', 'console.ai_calls_action', 'console.ai_call_lead',
               'console.today_page', 'console.today_telegram', 'console.spends_page', 'console.spends_action', 'console.sources_page'}
 # Every signed-in member: signing out, the "nothing to show yet" page
 ALWAYS = {'console.logout', 'console.no_access'}

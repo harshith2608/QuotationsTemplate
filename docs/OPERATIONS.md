@@ -1094,10 +1094,13 @@ owner alone sees it. What the agent says is kept in Sarvam; docs/ai_calls_agent.
   uses `SIGNUP_URL` and `SIGNUP_SECRET`, which it already has; without them it can't ask for a call. `CRON_SECRET` on the
   console (already there for the daily job) is needed for the morning calls and second tries.
 - **While it's on,** the website's form doesn't ask when to call (the AI agrees the time on the phone; the question comes back
-  when it's off) and, like the privacy policy, says an AI assistant may call.
+  when it's off) and says an AI assistant may call. The privacy policy always says so, as one person can be called by hand.
 - **One call per request,** inside the hours set. The queue is ours: `/ai-calls/tick` runs every half hour from 8:30 am to
   9 pm (vercel.json; needs Vercel Pro) for night requests and second tries. No answer: two more tries. Noting the request
   yourself (Requests → Save) stops a call that is still waiting. Switching off by hand cancels every waiting call.
+- **One person, by hand:** the 🤖 AI call button on a request (Sales calls, Requests, Today; the owner only), once calling is set
+  up, switch on or off. The same hours and second tries; it can call someone again, but not after "don't call me" or with a demo
+  booked. These calls don't count towards the limit.
 - **Free times** go to the agent with the call. The time agreed is booked when the call ends, if it's still free; if not, you're
   told to call them.
 - **Results:** on the request (Requests, by "AI call") and on Telegram. "Not interested" closes the request; it's under

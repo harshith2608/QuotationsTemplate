@@ -9,6 +9,9 @@ what QuoteRoom is, and agrees a time for a demo from our free times. Off until s
     4. When the call ends Sarvam tells the console (finished): the time agreed is booked in the Schedule if it's still
        free, and the result goes on the request (console → Requests) and to Telegram. No answer: two more tries.
 
+We can also have it call one request ourselves (call_now: the AI call button on Sales calls, Requests and Today), with the
+switch on or off; those don't count towards the trial run's limit.
+
 Sarvam makes one call at a time and tries once, so the queue is ours: rows with status 'waiting' and a due_at. run_due
 makes the calls that are due; it runs when a request comes in, when a call ends and every half hour (vercel.json →
 /ai-calls/tick). What the agent says is kept in Sarvam (a copy: docs/ai_calls_agent.txt); it needs our INPUTS and OUTPUTS.
@@ -65,6 +68,7 @@ DDL = [
         appointment  INTEGER,                              -- the demo booked from it
         booked_for   TIMESTAMP,                            -- UTC
         wanted       TEXT)""",
+    'ALTER TABLE public.ai_calls ADD COLUMN IF NOT EXISTS by_hand BOOLEAN NOT NULL DEFAULT false',     # our button (call_now)
     'CREATE UNIQUE INDEX IF NOT EXISTS ai_calls_lead ON public.ai_calls (lead_id) WHERE lead_id IS NOT NULL',
     'CREATE INDEX IF NOT EXISTS ai_calls_phone ON public.ai_calls (phone_hash, started_at)',
 ]
@@ -317,10 +321,10 @@ def _set(row_id, **fields):
 
 
 def used():
-    """Requests called so far, in all (calls that couldn't start don't count)."""
+    """Requests it has called by itself so far, in all (calls that couldn't start don't count)."""
     ensure_tables()
     with db.engine.connect() as conn:
-        return conn.execute(text("SELECT count(*) FROM public.ai_calls WHERE lead_id IS NOT NULL "
+        return conn.execute(text("SELECT count(*) FROM public.ai_calls WHERE lead_id IS NOT NULL AND NOT by_hand "
                                  "AND outcome IS DISTINCT FROM 'failed'")).scalar()
 
 
@@ -369,9 +373,56 @@ def start(lead, website=None):
     return f'waiting until {row["due_at"] + IST:%-d %b %-I:%M %p}' if row['status'] == 'waiting' else 'called'
 
 
-def run_due(lead_of, only=None):
+def call_now(lead):
+    """Our own button on a request: call them, or call them again. Works with the switch off. Returns the call's row
+    (still 'waiting' outside our hours, or while the lines are busy). ValueError: why not; CallError: Sarvam said no."""
+    cfg = settings()
+    if missing(cfg):
+        raise ValueError('Still to add on the AI calls page: ' + ', '.join(missing(cfg)) + '.')
+    if not re.fullmatch(r'91[6-9]\d{9}', lead.get('phone') or ''):
+        raise ValueError("That isn't an Indian mobile number.")
+    ensure_tables()
+    lead_id, hashed, now = int(lead['id']), _hash(lead['phone']), datetime.utcnow()
+    with db.engine.begin() as conn:
+        conn.execute(text('LOCK TABLE public.ai_calls IN SHARE ROW EXCLUSIVE MODE'))          # (pressed twice: one call)
+        rows = conn.execute(text('SELECT * FROM public.ai_calls WHERE phone_hash = :h AND lead_id IS NOT NULL OR lead_id = :l'),
+                            {'h': hashed, 'l': lead_id}).mappings().all()
+        if any(r['outcome'] == 'stop' for r in rows):
+            raise ValueError('They asked us not to call again.')
+        if any(r['status'] != 'done' for r in rows):
+            raise ValueError('The AI is already calling them, or about to.')
+        if any(r['booked_for'] and r['booked_for'] > now for r in rows):
+            raise ValueError('They already have a demo booked.')
+        new = {'r': secrets.token_hex(8), 'h': hashed, 'w': lead.get('call_time'), 'd': call_at(cfg, now), 'n': now, 'l': lead_id}
+        row_id = conn.execute(text(                        # called before: the same row, from the start
+            "UPDATE public.ai_calls SET ref = :r, phone_hash = :h, wanted = :w, due_at = :d, started_at = :n, status = 'waiting', "
+            'tries = 0, execution_id = NULL, finished_at = NULL, outcome = NULL, seconds = NULL, summary = NULL, appointment = NULL, '
+            'booked_for = NULL WHERE lead_id = :l RETURNING id'), new).scalar() or conn.execute(text(
+            'INSERT INTO public.ai_calls (ref, lead_id, phone_hash, wanted, due_at, started_at, by_hand) '
+            'VALUES (:r, :l, :h, :w, :d, :n, true) RETURNING id'), new).scalar()
+    run_due(lambda i: lead if i == lead_id else None, only=row_id, tell=False)
+    row = by_lead([lead_id])[lead_id]
+    if row['outcome'] == 'failed':
+        raise CallError(row['summary'])
+    return row
+
+
+def button(row, now=None):
+    """What a request's card says about its AI call: (words or '', may the button be pressed?)."""
+    if not row:
+        return '', True
+    if row['status'] in ('calling', 'noting'):
+        return 'AI is calling now', False
+    if row['status'] == 'waiting':
+        now = now or datetime.utcnow()
+        return ('AI call goes out ' + (f'{row["due_at"] + IST:%a %-d %b, %-I:%M %p}' if row['due_at'] > now else 'in a moment')), False
+    booked = bool(row['booked_for'] and row['booked_for'] > (now or datetime.utcnow()))
+    return f'AI call: {OUTCOMES.get(row["outcome"], "done").lower()}', row['outcome'] != 'stop' and not booked
+
+
+def run_due(lead_of, only=None, tell=True):
     """Make the calls that are due: inside our hours, AT_ONCE going on together. lead_of(id): the request. Returns
-    {'called': n, …} for the log, {} when there was nothing to do."""
+    {'called': n, …} for the log, {} when there was nothing to do. tell=False: whoever pressed sees why a call failed."""
     cfg, now, done = settings(), datetime.utcnow(), {}
     if missing(cfg):
         return done
@@ -408,7 +459,8 @@ def run_due(lead_of, only=None):
             done['called'] = done.get('called', 0) + 1
         except CallError as exc:
             done['failed'] = done.get('failed', 0) + 1
-            _tell_failed(lead, row['lead_id'], str(exc))
+            if tell:
+                _tell_failed(lead, row['lead_id'], str(exc))
     return done
 
 
@@ -575,7 +627,7 @@ def finished(report, lead_of):
         _tell_failed(lead, lead_id, extra or 'The call did not go through.')
         return outcome
     notes = console_team.followups([lead_id]).get(lead_id, [])
-    ours = next((n for n in notes if n['by_user'] != BY), None)          # what we noted ourselves wins
+    ours = next((n for n in notes if n['by_user'] != BY and n['at'] >= row['started_at']), None)     # noted since the call was asked for: ours wins
     if ours:
         keep, next_on = notes[0]['status'], notes[0]['next_on']
     elif booked:
