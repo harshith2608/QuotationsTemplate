@@ -90,6 +90,18 @@ TEXTS.update({
                        'url': 'their app address', 'username': 'login', 'password': 'password',
                        'company_note': 'a line saying their company name is filled in (when it is)',
                        'tutorials': 'the tutorials line', 'ends_on': 'trial end date'}),
+    'trial_ready_email': ('New trials and customers', 'Trial is ready (login), by email', 'Email, from the page after Create trial',
+                          'Your {product} free trial is ready',
+                          "{hello},\n\nYour {product} free trial{for_company} is ready. Keep this email: it has everything "
+                          "you need to sign in.\n\nYour app: {url}\nUsername: {username}\nPassword: {password}\n\nWhen you "
+                          "sign in, a short setup guide takes you through your rates and settings step by step. You can change "
+                          "the password any time in Admin → Users.\n\n{company_note}{tutorials}Your trial runs until {ends_on}. It "
+                          "opens in the browser on your phone, tablet or computer: there's nothing to install.\n\nQuestions? "
+                          "Just reply to this email.\n\nQuoteRoom\n",
+                          {'hello': '"Hello Ravi" (or "Hello")', 'product': 'QuoteRoom', 'for_company': '" for Kumar Interiors"',
+                           'url': 'their app\'s sign-in page', 'username': 'login', 'password': 'password',
+                           'company_note': 'a line saying their company name is filled in (when it is)',
+                           'tutorials': 'the tutorials line', 'ends_on': 'trial end date'}),
     'customer_ready': ('New trials and customers', 'Paid app is ready (new customer)', 'WhatsApp, on the customer page',
                        None, "Hi! Your {product} app is ready.\n\nOpen: {url}\nUsername: {username}\nPassword: {password}"
                        "\n\n{tutorials}On your phone, add the page to your home screen for one-tap access. Reply here if "
