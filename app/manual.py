@@ -326,9 +326,10 @@ ARTICLES = [
     # ── Team ────────────────────────────────────────────────────────────────
     dict(id='add-user', title='Add a team member', link='admin.users', admin=True,
          summary='Staff logins, as employee or admin.',
-         tags='user staff employee team login add member account password',
-         steps=['Open Admin → Users and tap Add User.', 'Fill in the username, password and role (employee or admin), and save.',
-                'Share the login with them. Employees see only the quotations they\'re given.']),
+         tags='user staff employee admin role change second admin team login add member account password',
+         steps=['Open Admin → Users and tap Add User.', 'Fill in the username and password, choose Employee or Admin, and save. You can have as many admins as you like.',
+                'Share the login with them. Employees see only the quotations they\'re given; admins see and change everything.',
+                'To make an employee an admin later (or the other way round), tap the pencil on their row and choose the role.']),
     dict(id='access', title='Give an employee a quotation', link='projects.list_projects', admin=True,
          summary='Can view or Can edit, per quotation.',
          tags='access share employee permission view edit give assign',

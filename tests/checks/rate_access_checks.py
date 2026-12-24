@@ -101,3 +101,22 @@ ok('the switch shows as on in Settings', 'name="hide_rates_on_screen" value="1" 
 ok('the PDF is as before (rates printed; saving Pricing unchanged keeps the PDF layout)', 'Rate' in pdftext(admin, f'/projects/{pid}/pdf/customer'))
 admin.post('/admin/settings', data={'section': 'pricing', 'pricing_mode': mode})
 ok('off again', 'ki-hide-unit-rates' not in admin.get(f'/projects/{pid}').text)
+
+# Users: a second admin, and changing someone's role
+r = admin.post('/admin/users/new', data={'username': 'partner', 'password': 'partner-123', 'confirm_password': 'partner-123', 'role': 'admin'}, follow_redirects=True).text
+second = app.test_client(); second.post('/login', data={'username': 'partner', 'password': 'partner-123'})
+with app.app_context():
+    pid2, me = User.query.filter_by(username='partner').first().id, User.query.filter_by(username='demo-admin').first().id
+ok('Add User as Admin: a second admin, who can open the admin pages', 'added as an admin' in r and second.get('/admin/users').status_code == 200)
+ok('Edit: the role is a choice for others, not for yourself', f'id="role{pid2}-admin"' in r and f'id="role{me}-admin"' not in r)
+r = admin.post(f'/admin/users/{pid2}/rename', data={'new_username': 'partner', 'role': 'employee'}, follow_redirects=True).text
+ok('…an admin made an employee loses the admin pages at once', 'now an employee' in r and second.get('/admin/users').status_code != 200)
+r = admin.post(f'/admin/users/{pid2}/rename', data={'new_username': 'partner', 'full_name': 'Asha', 'role': 'admin'}, follow_redirects=True).text
+ok('…and an employee made an admin gets them', 'now an admin' in r and second.get('/admin/users').status_code == 200)
+r = admin.post(f'/admin/users/{me}/rename', data={'new_username': 'demo-admin', 'role': 'employee'}, follow_redirects=True).text
+ok('…your own role can\'t be changed, so an admin always remains', 'change your own role' in r and admin.get('/admin/users').status_code == 200)
+admin.post(f'/admin/users/{pid2}/rename', data={'new_username': 'partner', 'role': 'owner'})
+with app.app_context():
+    ok('…an unknown role or none leaves it as it was', db.session.get(User, pid2).role == 'admin')
+ok('an employee can\'t make themselves an admin', staff.post(f'/admin/users/{emp_id}/rename', data={'new_username': 'demo-staff', 'role': 'admin'}).status_code in (302, 403)
+   and staff.get('/admin/users').status_code != 200)

@@ -319,7 +319,7 @@ def create_user():
             )
             db.session.add(user)
             db.session.commit()
-            flash(f'User "{user.username}" created successfully.', 'success')
+            flash(f'"{user.username}" added as {"an admin" if user.is_admin else "an employee"}.', 'success')
     else:
         for field, errors in form.errors.items():
             for error in errors:
@@ -357,8 +357,16 @@ def rename_user(user_id):
         old_name = user.username
         user.username  = new_username
         user.full_name = full_name or None
+        role, now = request.form.get('role'), ''
+        if role in ('employee', 'admin') and role != user.role:
+            if user.id == current_user.id:            # (so there is always an admin left)
+                db.session.rollback()
+                flash('You can\'t change your own role. Another admin can.', 'danger')
+                return redirect(url_for('admin.users'))
+            user.role = role
+            now = f' They are now {"an admin" if role == "admin" else "an employee"}.'
         db.session.commit()
-        flash(f'User "{old_name}" updated successfully.', 'success')
+        flash(f'User "{old_name}" updated.{now}', 'success')
     return redirect(url_for('admin.users'))
 
 
