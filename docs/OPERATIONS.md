@@ -1093,8 +1093,8 @@ owner alone sees it. What the agent says is kept in Sarvam; docs/ai_calls_agent.
 - **Variables, console only:** `SARVAM_API_KEY`. The agent's IDs, version and phone number are typed on the page. The website
   uses `SIGNUP_URL` and `SIGNUP_SECRET`, which it already has; without them it can't ask for a call. `CRON_SECRET` on the
   console (already there for the daily job) is needed for the morning calls and second tries.
-- **While it's on,** the website's form asks when they'd like the demo (not when to call) and, like the privacy policy, says
-  an AI assistant may call.
+- **While it's on,** the website's form doesn't ask when to call (the AI agrees the time on the phone; the question comes back
+  when it's off) and, like the privacy policy, says an AI assistant may call.
 - **One call per request,** inside the hours set. The queue is ours: `/ai-calls/tick` runs every half hour from 8:30 am to
   9 pm (vercel.json; needs Vercel Pro) for night requests and second tries. No answer: two more tries. Noting the request
   yourself (Requests → Save) stops a call that is still waiting. Switching off by hand cancels every waiting call.

@@ -53,10 +53,11 @@
            {% if errors.business_other %}aria-invalid="true"{% endif %}>
     <p class="field-error" data-error-for="business_other" {% if not errors.business_other %}hidden{% endif %}>{{ errors.business_other }}</p>
   </div>
-  {% if call_back %}
-  {# When suits them for our call: a day, and morning / afternoon / evening (not an exact time) #}
+  {% if call_back and ai_calls %}<input type="hidden" name="ai_calls" value="1">{% endif %}
+  {% if call_back and not ai_calls %}
+  {# When suits them for our call: a day, and morning / afternoon / evening (not an exact time). The AI asks on the phone. #}
   <fieldset class="field" data-call-time>
-    <legend>{{ 'When would you like to see a demo?' if ai_calls else 'When can we call you?' }}</legend>
+    <legend>When can we call you?</legend>
     <input id="{{ prefix }}CallDay" name="call_day" type="date" class="call-day" required aria-label="Day for our call"
            value="{{ form.get('call_day', '') }}" {% if errors.call_day %}aria-invalid="true"{% endif %}>
     <div class="chips" style="margin-top:8px">
@@ -151,7 +152,7 @@
   <p class="small" data-emailed {% if not emailed_to %}hidden{% endif %}>We've also emailed this link to
     <strong data-emailed-to>{{ emailed_to or '' }}</strong>, so you can come back to it later.</p>
   <p data-wait {% if setup_url or emailed_to %}hidden{% endif %}>{% if call_back and ai_calls %}<strong>Please keep your phone close.</strong>
-    Our AI assistant may call you in the next few minutes to fix the exact time, or in the morning if it's late now. Then we'll show
+    Our AI assistant may call you in the next few minutes to fix a time for your demo, or in the morning if it's late now. Then we'll show
     you {{ product }} and help you get started.{% elif call_back %}<strong>We'll reach out to you in a few hours.</strong>
     We'll call to show you {{ product }} and help you get started, with a free trial or a plan, whichever suits you.{% else %}We'll set up your free {{ product }} app and message you on WhatsApp with your login, usually within a day.{% endif %}</p>
   {# the demo only for those who wait for us: the rest set up their own app now (one clear button) #}

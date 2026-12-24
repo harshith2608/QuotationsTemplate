@@ -404,7 +404,9 @@ def call_time_text(day, part):
 
 
 def _validate_lead(form, ask_call_time=False):
-    """(clean dict, {field: error}). ask_call_time: the "Connect with us" form (we call them): when suits them."""
+    """(clean dict, {field: error}). ask_call_time: the "Connect with us" form (we call them): when suits them. Not asked
+    while the AI calls them (it agrees the time on the phone); a form loaded before the switch changed still goes through."""
+    from . import ai_calls
     name = ' '.join((form.get('name') or '').split())[:80]
     company = ' '.join((form.get('company_name') or '').split())[:80]
     city = ' '.join((form.get('city') or '').split())[:60]
@@ -433,7 +435,9 @@ def _validate_lead(form, ask_call_time=False):
     call_time = None
     if ask_call_time:
         call_time = call_time_text(form.get('call_day'), form.get('call_part'))
-        if not (form.get('call_day') or '').strip():
+        if form.get('ai_calls') == '1' or ai_calls.website_on():
+            pass
+        elif not (form.get('call_day') or '').strip():
             errors['call_day'] = 'Please choose a day.'
         elif form.get('call_part') not in CALL_PARTS:
             errors['call_day'] = 'Please choose morning, afternoon or evening.'
