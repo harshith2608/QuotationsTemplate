@@ -56,7 +56,7 @@
   {% if call_back %}
   {# When suits them for our call: a day, and morning / afternoon / evening (not an exact time) #}
   <fieldset class="field" data-call-time>
-    <legend>When can we call you?</legend>
+    <legend>{{ 'When would you like to see a demo?' if ai_calls else 'When can we call you?' }}</legend>
     <input id="{{ prefix }}CallDay" name="call_day" type="date" class="call-day" required aria-label="Day for our call"
            value="{{ form.get('call_day', '') }}" {% if errors.call_day %}aria-invalid="true"{% endif %}>
     <div class="chips" style="margin-top:8px">
@@ -124,8 +124,9 @@
   <button class="btn btn-primary trial-submit" type="submit" data-label-trial="Send my details →"
           data-label-buy="Send my details →">Send my details →</button>
   <p class="fine" data-fine-buy hidden></p>
-  <p class="fine" data-fine-trial>No payment needed. We'll call you within a few hours to show you {{ product }}, then set you up with a free
-    trial or a plan, whichever you prefer. We'll use these details to contact you on phone, WhatsApp and email.
+  <p class="fine" data-fine-trial>No payment needed. {% if ai_calls %}Our AI assistant may call you, usually within a few minutes, to fix a time to show you
+    {{ product }}. Then we set you up with a free trial or a plan, whichever you prefer.{% else %}We'll call you within a few hours to show you {{ product }}, then set you up with a free
+    trial or a plan, whichever you prefer.{% endif %} We'll use these details to contact you on phone, WhatsApp and email.
     <a href="{{ privacy_url }}">Privacy policy</a></p>
   {% else %}
   <button class="btn btn-primary trial-submit" type="submit" data-label-trial="Start my free trial →"
@@ -149,7 +150,9 @@
   </div>
   <p class="small" data-emailed {% if not emailed_to %}hidden{% endif %}>We've also emailed this link to
     <strong data-emailed-to>{{ emailed_to or '' }}</strong>, so you can come back to it later.</p>
-  <p data-wait {% if setup_url or emailed_to %}hidden{% endif %}>{% if call_back %}<strong>We'll reach out to you in a few hours.</strong>
+  <p data-wait {% if setup_url or emailed_to %}hidden{% endif %}>{% if call_back and ai_calls %}<strong>Please keep your phone close.</strong>
+    Our AI assistant may call you in the next few minutes to fix the exact time, or in the morning if it's late now. Then we'll show
+    you {{ product }} and help you get started.{% elif call_back %}<strong>We'll reach out to you in a few hours.</strong>
     We'll call to show you {{ product }} and help you get started, with a free trial or a plan, whichever suits you.{% else %}We'll set up your free {{ product }} app and message you on WhatsApp with your login, usually within a day.{% endif %}</p>
   {# the demo only for those who wait for us: the rest set up their own app now (one clear button) #}
   <div data-demo-wait {% if setup_url %}hidden{% endif %}>

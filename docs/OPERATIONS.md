@@ -1084,3 +1084,24 @@ too. A request with no "🆕 New trial" after it means they stopped before creat
    https://ops.quote-room.co.in, for the console button). Redeploy.
 3. Open the bot, tap Start; console → Features → **Find my chat ID** → add `TELEGRAM_CHAT_ID` on both. Redeploy.
 4. **Send a test.** QA: a separate bot (or the same chat) on the QA projects, so test alerts are easy to tell apart.
+
+## AI calls (console → AI calls)
+
+An AI assistant (Sarvam Voice Agents) phones each new website request within a minute or two and agrees a demo at one of the
+free times in Features → Call bookings (app/ai_calls.py). Off until switched on. The console page has the steps in order; the
+owner alone sees it. What the agent says is kept in Sarvam; docs/ai_calls_agent.txt is a copy, with its variables and settings.
+- **Variables, console only:** `SARVAM_API_KEY`. The agent's IDs, version and phone number are typed on the page. The website
+  uses `SIGNUP_URL` and `SIGNUP_SECRET`, which it already has; without them it can't ask for a call. `CRON_SECRET` on the
+  console (already there for the daily job) is needed for the morning calls and second tries.
+- **While it's on,** the website's form asks when they'd like the demo (not when to call) and, like the privacy policy, says
+  an AI assistant may call.
+- **One call per request,** inside the hours set. The queue is ours: `/ai-calls/tick` runs every half hour from 8:30 am to
+  9 pm (vercel.json; needs Vercel Pro) for night requests and second tries. No answer: two more tries. Noting the request
+  yourself (Requests → Save) stops a call that is still waiting. Switching off by hand cancels every waiting call.
+- **Free times** go to the agent with the call. The time agreed is booked when the call ends, if it's still free; if not, you're
+  told to call them.
+- **Results:** on the request (Requests, by "AI call") and on Telegram. "Not interested" closes the request; it's under
+  Requests → Not interested. Anything unclear, and any call Sarvam never reported on within an hour, is yours to call.
+- **It switches itself off** after the number of requests set, so the first run can be judged.
+- **Changed the agent?** Commit it in Sarvam and type the new version number on the page.
+- **Before real calls:** Sarvam's written answer that the number may be used this way (TRAI rules on automatic calls).

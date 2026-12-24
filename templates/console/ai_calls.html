@@ -1,0 +1,82 @@
+{% extends "console/_layout.html" %}
+{% block title %}AI calls{% endblock %}
+{% macro hour(h) %}{{ h if h <= 12 else h - 12 }} {{ 'am' if h < 12 else 'pm' }}{% endmacro %}
+{% block content %}
+<style>.ai textarea { width: 100%; font: .86rem/1.5 ui-monospace, Menlo, monospace; } .ai ol.steps > li { margin-bottom: 18px; } .ai ol.steps { padding-left: 22px; }
+  .ai .code { overflow-wrap: anywhere; } .ai table td { vertical-align: top; }</style>
+<div class="ai">
+<h1>AI calls</h1>
+<p class="muted small">An AI assistant phones each new website request within a minute or two, says what QuoteRoom is and agrees a demo
+  at one of your free times. You give the demo.</p>
+
+<div class="card">
+  <p style="margin-top:0"><strong>{{ 'On' if cfg.on else 'Off' }}.</strong>
+    {% if cfg.on %}New website requests get a call.{% else %}You call new requests yourself, as before.{% endif %}
+    {% if missing %}<br><span class="small">Still to add: {{ missing|join(', ') }}. <a href="#setup">The steps are below.</a></span>{% endif %}
+    {% if not website %}<br><span class="small">The website isn't connected (<span class="mono">LEADS_DATABASE_URL</span>), so there are no requests to call.</span>{% endif %}</p>
+  <form method="post" action="{{ url_for('console.ai_calls_action', action='settings') }}" class="row" style="align-items:flex-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div><label for="a-from">Call from</label><select id="a-from" name="from">{% for h in hours[:-1] %}<option value="{{ h }}" {{ 'selected' if h == cfg.from }}>{{ hour(h) }}</option>{% endfor %}</select></div>
+    <div><label for="a-to">until</label><select id="a-to" name="to">{% for h in hours[1:] %}<option value="{{ h }}" {{ 'selected' if h == cfg.to }}>{{ hour(h) }}</option>{% endfor %}</select></div>
+    <div style="width:190px"><label for="a-limit">Stop after (requests in all)</label><input id="a-limit" type="number" name="limit" min="1" max="100000" value="{{ cfg.limit }}"></div>
+    {% if cfg.on %}<button class="btn" name="on" value="1">Save</button><button class="btn btn-primary" name="on" value="0">Switch off</button>
+    {% else %}<button class="btn" name="on" value="0">Save</button><button class="btn btn-primary" name="on" value="1" {{ 'disabled' if missing or not website }}>Switch on</button>{% endif %}
+  </form>
+  <p class="muted small" style="margin-bottom:0">Requests that come in at night are called the next morning. No answer: it tries again after about half an hour and
+    about 2 hours after that, then it's yours to call. Saving a request yourself (Requests → Save) stops a call still waiting. After the number of requests above it switches itself off, so you can check how it went.</p>
+</div>
+
+<h2>Try it on your own phone</h2>
+<form method="post" action="{{ url_for('console.ai_calls_action', action='test') }}" class="card row" style="align-items:flex-end">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="grow"><label for="t-name">Your name</label><input id="t-name" type="text" name="name" maxlength="40"></div>
+  <div class="grow"><label for="t-phone">Your mobile number</label><input id="t-phone" type="tel" name="phone" required maxlength="16"></div>
+  <button class="btn btn-primary" {{ 'disabled' if missing }}>Call me</button>
+  <span class="muted small" style="flex-basis:100%">It works with AI calls off. A demo you book in a test isn't put on the Schedule.</span>
+</form>
+
+<h2>Calls</h2>
+{% if totals.called %}<p class="small">{{ totals.called }} request{{ 's' if totals.called != 1 }} called · {{ totals.reached }} talked · <strong>{{ totals.demos }} demo{{ 's' if totals.demos != 1 }} booked</strong></p>{% endif %}
+{% if rows %}
+<div class="card" style="overflow-x:auto;padding:4px 14px"><table>
+  <thead><tr><th>When</th><th>Who</th><th>How it went</th></tr></thead><tbody>
+  {% for r in rows %}{% set l = names.get(r.lead_id) %}
+  <tr><td class="small" style="white-space:nowrap">{{ r.started_at|ist }}</td>
+    <td>{% if r.lead_id is none %}<span class="muted">Test call</span>{% else %}<a href="{{ url_for('console.requests_page', view='all') }}#lead-{{ r.lead_id }}">{{ (l.company_name or l.name) if l else 'Request ' ~ r.lead_id }}</a>{% endif %}</td>
+    <td>{% if r.outcome %}<strong>{{ outcomes.get(r.outcome, r.outcome) }}</strong>{% if r.booked_for %} · {{ (r.booked_for + ist).strftime('%a %-d %b, %-I:%M %p') }}{% endif %}{% if r.seconds %} <span class="muted small">· {{ r.seconds // 60 }} min {{ r.seconds % 60 }} s</span>{% endif %}
+      {% elif r.status == 'waiting' %}{{ 'No answer yet, trying again about' if r.tries else 'Goes out about' }} {{ (r.due_at + ist).strftime('%a %-d %b, %-I:%M %p') }}
+      {% else %}Calling now{% endif %}
+      {% if r.summary %}<div class="small muted" style="white-space:pre-line">{{ r.summary }}</div>{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div>
+{% else %}<p class="muted">None yet.</p>{% endif %}
+
+<h2 id="setup">Setting it up</h2>
+<div class="card">
+<ol class="steps">
+  <li><strong>The key.</strong> In Sarvam: Settings → API Key. In Vercel: the console's project → Settings → Environment Variables, add
+    <span class="mono">SARVAM_API_KEY</span>, then redeploy the console. {% if has_key %}<strong>Added.</strong>{% else %}Not added yet.{% endif %} Never send the key to anyone.</li>
+  <li><strong>A phone number.</strong> In Sarvam: Deploy → Phone Numbers. Rent one there (it asks for KYC first) or connect your own.</li>
+  <li><strong>Commit your agent</strong> in Sarvam (the version menu beside its name). Calls use the version you type below, so after
+    changing what it says, commit it and type the new number here.</li>
+  <li><strong>Copy these from Sarvam.</strong> The ready-made code for an outbound call (Deploy → Deploy with code) has them in it.
+    <form method="post" action="{{ url_for('console.ai_calls_action', action='settings') }}" style="margin-top:10px">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row" style="align-items:flex-end">
+      {% for key, label, hint in [('org', 'Organisation ID', 'org_id'), ('workspace', 'Workspace ID', 'workspace_id'), ('agent', 'Agent ID', 'app_id: agent menu ··· → Copy agent ID'),
+                                  ('version', 'Agent version', 'app_version: a number, like 3'), ('connection', 'Connection ID', 'connection_id'), ('number', 'Number it calls from', 'agent_phone_number, like +9180…')] %}
+      <div style="flex:1 1 230px"><label for="a-{{ key }}">{{ label }}</label>
+        <input id="a-{{ key }}" name="{{ key }}" type="{{ 'number' if key == 'version' else 'text' }}" {{ 'min=1' if key == 'version' }} maxlength="120" autocomplete="off" value="{{ cfg[key] or '' }}">
+        <div class="muted small">{{ hint }}</div></div>
+      {% endfor %}</div>
+      <button class="btn btn-primary" style="margin-top:12px">Save</button>
+    </form></li>
+  <li><strong>Try it on your own phone</strong> above, in each language, and check what it noted under Calls.</li>
+  <li><strong>Before calling real requests:</strong> have Sarvam's written answer that this number may be used to call people who
+    filled in your form, and that the calls are declared to the phone company if that's needed.</li>
+  <li><strong>Switch on,</strong> with a small number to stop after, and listen to those calls in Sarvam (Monitor).</li>
+</ol>
+  <p class="small muted" style="margin-bottom:0">What it says is changed in Sarvam. The console fills in these input variables, so keep their names:
+    <span class="mono code">{{ inputs|join(', ') }}</span>. It reads these output variables after the call: <span class="mono code">{{ outputs|join(', ') }}</span>.</p>
+</div>
+</div>
+{% endblock %}

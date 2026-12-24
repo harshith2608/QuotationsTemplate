@@ -21,6 +21,10 @@
     {
       "path": "/cron/tick",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/ai-calls/tick",
+      "schedule": "*/30 3-15 * * *"
     }
   ]
 }

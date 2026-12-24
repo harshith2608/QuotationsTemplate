@@ -1,0 +1,218 @@
+"""AI calls (app/ai_calls.py): off until switched on, one call per request, in our hours, tried again when unanswered; the
+agent is given our free times and only a free one is booked; the result goes on the request once; a report without our
+signature does nothing. Sarvam is never called."""
+import json, os, re, tempfile, time
+from datetime import datetime, timedelta
+from sqlalchemy import create_engine, text
+from cryptography.fernet import Fernet
+from werkzeug.security import generate_password_hash
+
+ok = lambda label, cond: print(('PASS ' if cond else 'FAIL ') + label)
+TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+LEADS_KEY = Fernet.generate_key().decode()
+leads_db = os.path.join(tempfile.mkdtemp(), 'leads.db')
+os.environ.update(CONSOLE_MODE='1', TENANT_BASE_DOMAIN='quote-room.test', SIGNUP_SECRET='signup-test',
+                  CONSOLE_PASSWORD_HASH=generate_password_hash('console-pass-123', method='pbkdf2:sha256'),
+                  CONSOLE_TOTP_SECRET=TOTP, CRON_SECRET='cron-test', CONSOLE_URL='https://ops.quote-room.test', LEADS_DATABASE_URL=f'sqlite:///{leads_db}', LEADS_DATA_ENCRYPTION_KEY=LEADS_KEY,
+                  DATA_ENCRYPTION_KEY=Fernet.generate_key().decode())
+for k in ['TENANT_MODE', 'DEMO_MODE', 'MARKETING_SITE', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'SARVAM_API_KEY', 'SIGNUP_URL']: os.environ.pop(k, None)
+
+from app import create_app, db, crypto, ai_calls, callbook, console_team, followups, notify, signup
+from app.console import totp_code
+from app.models import AppSetting, Lead
+
+le = create_engine(f'sqlite:///{leads_db}')
+Lead.__table__.create(le, checkfirst=True); AppSetting.__table__.create(le, checkfirst=True)
+N = 16
+with crypto.using_key(LEADS_KEY), le.begin() as conn:
+    conn.execute(Lead.__table__.insert(), [dict(name=f'Person{i} Rao', phone=f'9198000000{i:02d}', business_type='interiors',
+                 company_name=f'Firm{i}', call_time='Tue 5 Jan, evening' if i == 1 else None) for i in range(1, N + 1)])
+
+sent, asked, fail = [], [], []
+notify.send = lambda title, lines=(), **k: sent.append((title, [l for l in lines if l], k)) or True
+def sarvam(path, payload, timeout=15):
+    asked.append((path, payload))
+    if fail:
+        raise ai_calls.CallError(fail[0])
+    return {'attempt_id': f'at-{len(asked)}'}
+ai_calls._sarvam = sarvam
+
+app = create_app('development'); app.config['WTF_CSRF_ENABLED'] = False
+c, anon = app.test_client(), app.test_client()
+c.post('/login', data={'password': 'console-pass-123', 'code': totp_code(TOTP, int(time.time() // 30))})
+flat = lambda r: re.sub(r'\s+', ' ', r.text)
+start = lambda i: anon.post('/ai-calls/start', data={'t': signup.make_token(i)})
+def row(i):
+    with app.app_context():
+        return ai_calls.by_lead([i])[i]
+def copy():
+    with le.connect() as conn:
+        return conn.execute(text("SELECT value FROM app_settings WHERE key = 'ai_calls'")).scalar()
+def note(i):
+    with app.app_context():
+        return (console_team.followups([i]).get(i) or [None])[0]
+def booked():
+    with app.app_context():
+        return followups.appointments(days=9)
+def sql(q, **k):
+    with app.app_context(), db.engine.begin() as conn:
+        return conn.execute(text(q), k)
+tick = lambda h='Bearer cron-test': anon.get('/ai-calls/tick', headers={'Authorization': h})
+IDS = {'org': 'org-1', 'workspace': 'ws-1', 'agent': 'QuoteRoom-abc', 'version': '3', 'connection': 'Vobiz-1', 'number': '080 4000 0000'}
+def settings(**k):
+    return c.post('/ai-calls/settings', data=k, follow_redirects=True)
+
+# Off, and what's missing
+page = c.get('/ai-calls')
+ok('page: off, says what to add', page.status_code == 200 and 'SARVAM_API_KEY (in Vercel)' in page.text and 'Agent ID' in page.text and 'You call new requests yourself' in page.text)
+ok("can't switch on before it's set up", 'Still to add before switching it on' in flat(settings(on='1')))
+ok('off: a request is not called; the timer does nothing', start(1).json == {'ok': False} and not asked and tick().json == {'ok': True})
+os.environ['SARVAM_API_KEY'] = 'k3y-secret'
+page = settings(**IDS).text
+ok('the IDs are kept, the number tidied', 'value="QuoteRoom-abc"' in page and 'value="+918040000000"' in page and 'Still to add' not in page)
+ok('set up but not on: still not called', start(1).json == {'ok': False} and not asked)
+ok('the owner only', anon.get('/ai-calls').status_code == 302 and 'console.ai_calls_page' in console_team.OWNER_ONLY and 'console.ai_calls_action' in console_team.OWNER_ONLY)
+
+# Hours
+cfg = ai_calls.clean({'on': '1', 'from': '10', 'to': '20'})
+at = lambda d, h, m=0: datetime(2026, 12, d, h, m) - ai_calls.IST
+ok('hours: in them now; night: next morning; early: that morning', ai_calls.call_at(cfg, at(23, 10)) == at(23, 10) and ai_calls.call_at(cfg, at(23, 19, 59)) == at(23, 19, 59)
+   and ai_calls.call_at(cfg, at(23, 20)) == at(24, 10) and ai_calls.call_at(cfg, at(23, 7)) == at(23, 10))
+ok('hours never outside 9 to 9', ai_calls.clean({'from': '5', 'to': '23'})['from'] == 9 and ai_calls.clean({'from': '5', 'to': '23'})['to'] == 21
+   and ai_calls.clean({'from': '15', 'to': '12'})['from'] == 10)
+real_call_at, ai_calls.call_at = ai_calls.call_at, lambda cfg, when=None: when or datetime.utcnow()   # (whatever the time these checks run at)
+
+settings(on='1', **{'from': '10'}, to='20', limit='25')
+with app.app_context():
+    ok('switched on, the IDs kept, and copied to the website', ai_calls.settings()['on'] and ai_calls.settings()['agent'] == 'QuoteRoom-abc' and copy() == '1')
+
+# Free times, in words
+slots = [('Tue', [(f'2027-01-05T{h:02d}:00', '') for h in (10, 11, 12, 16, 17, 18, 19)]), ('Wed', [('2027-01-06T11:30', '')])]
+ok('free times: the part of the day they chose, then the rest', ai_calls.free_times(slots, 'Tue 5 Jan, evening') ==
+   'Tuesday 5 January at 4 in the afternoon, 5 in the evening, 6 in the evening or 7 in the evening; Wednesday 6 January at 11:30 in the morning')
+ok('free times: their day first; a few of each day', ai_calls.free_times(slots, 'Wed 6 Jan, morning').startswith('Wednesday') and
+   ai_calls.free_times(slots, None) == 'Tuesday 5 January at 10 in the morning, 12 noon, 5 in the evening or 7 in the evening; Wednesday 6 January at 11:30 in the morning')
+ok('no free times: it says our team will confirm', 'our team will confirm' in ai_calls.free_times([], None))
+
+# The call
+r = start(1)
+path, body = asked[-1]
+ok('called: address, agent, version, numbers', r.json == {'ok': True} and path == '/orgs/org-1/workspaces/ws-1/outbounds' and body['user_config'] == {'user_phone_number': '+919800000001'}
+   and body['app_config']['app_id'] == 'QuoteRoom-abc' and body['app_config']['app_version'] == 3
+   and body['app_config']['connection_config'] == {'connection_id': 'Vobiz-1', 'agent_phone_number': '+918040000000'})
+told = body['app_config']['agent_variables']
+doc = open(os.path.join(os.path.dirname(ai_calls.__file__), '..', 'docs', 'ai_calls_agent.txt')).read()
+ok('told who they are, today and our free times', told['first_name'] == 'Person1' and told['company'] == 'Firm1' and told['preferred_time'] == 'Tue 5 Jan, evening'
+   and re.fullmatch(r'\w+day \d+ \w+ \d{4}', told['today']) and ' at ' in told['free_times'] and re.search(r'start at \d+ rupees', told['price_line']))
+ok("exactly the agent's variables, in and out", set(told) == set(ai_calls.INPUTS) == set(re.findall(r'{{(\w+)}}', doc)) and all(f'  {k}   (type' in doc for k in ai_calls.OUTPUTS)
+   and set(ai_calls.ANSWERS) | {'unclear'} == set(re.search(r'Values: (.+)', doc).group(1).split(', ')))
+ok('where to report, with our signature and no personal details', body['webhook_config']['url'] == 'https://ops.quote-room.test/ai-calls/report'
+   and not re.search('Person|Firm|98000', str(body['webhook_config'])) and 'k3y' not in str(body))
+ok('once per request', start(1).json == {'ok': False} and len(asked) == 1)
+ok('a wrong token does nothing', anon.post('/ai-calls/start', data={'t': '1.99999999999.abc'}).status_code == 404 and len(asked) == 1)
+with crypto.using_key(LEADS_KEY), le.begin() as conn:
+    conn.execute(Lead.__table__.insert(), [dict(id=99, name='Person1 again', phone='919800000001', business_type='interiors')])
+ok('the same number again in a week: not called', start(99).json == {'ok': False} and len(asked) == 1)
+ok('on the page', 'Calling now' in c.get('/ai-calls').text)
+
+# After the call
+def over(k, status='connected', outcome=None, spoke=True, **said):
+    """Sarvam's report on the k-th call asked for."""
+    d = {'attempt_id': f'at-{k}', 'status': status, 'duration': 95.4 if status == 'connected' else None, 'webhook_config': asked[k - 1][1]['webhook_config'],
+         'failure_reason': said.pop('why', None), 'final_agent_variables': None, 'interaction_transcript': None}
+    if status == 'connected':
+        d['final_agent_variables'] = dict(asked[k - 1][1]['app_config']['agent_variables'], outcome=outcome or 'unclear', notes='Wants to see kitchens.',
+                                          makes_quotes_in='Excel', call_back_time='', **said)
+        d['interaction_transcript'] = [{'role': 'agent', 'en_text': 'Hello'}] + ([{'role': 'user', 'en_text': 'Yes'}] if spoke else [])
+    return anon.post('/ai-calls/report', json=d)
+result = lambda *a, **k: over(*a, **k).json['result']
+with app.app_context():
+    free = ai_calls._flat(callbook.slots())
+a, b = free[2], free[6]
+stamp = lambda t: t.strftime('%Y-%m-%d %H:%M')
+forged = {'status': 'connected', 'webhook_config': {'metadata': dict(asked[0][1]['webhook_config']['metadata'], sign='0' * 64)}, 'final_agent_variables': {'outcome': 'demo_booked', 'demo_time': stamp(a)}}
+ok('a report without our signature: nothing', all(anon.post('/ai-calls/report', json=d).status_code == 404 for d in (forged, {}, [1], {'webhook_config': None}, {'webhook_config': {'metadata': {'call': 'x:1'}}}))
+   and anon.post('/ai-calls/report', data='junk').status_code == 404 and not booked())
+app.config['WTF_CSRF_ENABLED'] = True
+r = settings(on='0')
+with app.app_context():
+    ok("the website and Sarvam need no form token; the owner's forms do", start(1).json == {'ok': False} and anon.post('/ai-calls/report', json={}).status_code == 404
+       and ai_calls.settings()['on'])
+app.config['WTF_CSRF_ENABLED'] = False
+n = len(sent)
+ok('result: demo, booked at that time', result(1, outcome='demo_booked', demo_time=stamp(a)) == 'demo' and [(x['slug'], x['at']) for x in booked()] == [('lead:1', a - ai_calls.IST)])
+ok('the same report twice: noted once', result(1, outcome='demo_booked', demo_time=stamp(a)) == 'noted already' and len(sent) == n + 1 and len(booked()) == 1)
+x = note(1)
+ok('on the request: status, next day, what was said', x['status'] == 'demo_booked' and x['next_on'] == a.date() and 'Wants to see kitchens.' in x['note'] and 'Quotes now with: Excel' in x['note'] and x['by_user'] == 'AI call')
+ok('Telegram and Sales calls say so', 'demo booked: Firm1' in sent[-1][0] and 'Firm1' in c.get('/calls').text)
+def call(i):
+    start(i)
+    return len(asked)
+ok('a time that has gone: not booked, ours to fix', result(call(2), outcome='demo_booked', demo_time=stamp(a)) == 'interested' and len(booked()) == 1
+   and 'that time is not free' in ' '.join(sent[-1][1]) and note(2)['status'] == 'contacted')
+ok('a time we never had, or none: not booked', result(call(3), outcome='demo_booked', demo_time='2020-01-01 10:00') == 'interested' and result(call(4), outcome='demo_booked', demo_time='tomorrow') == 'interested' and len(booked()) == 1)
+
+got = [result(call(i), outcome=o) for i, o in enumerate(['not_interested', 'wrong_number', 'call_later', 'do_not_call', 'wants_person', 'unclear'], 5)]
+ok('each answer', got == ['not_interested', 'wrong_number', 'callback', 'stop', 'person', 'talked'])
+ok('not interested and do not call are closed; the rest stay with us', [note(i)['status'] for i in range(5, 11)] == ['not_interested', 'contacted', 'contacted', 'not_interested', 'contacted', 'contacted'])
+
+# No answer: two more tries
+later = lambda: sql("UPDATE public.ai_calls SET due_at = due_at - interval '10 hours' WHERE status = 'waiting'")
+k = call(11)
+ok('no answer: waits for a second try', result(k, 'no_answer') == 'no answer, trying again' and timedelta(minutes=28) < row(11)['due_at'] - datetime.utcnow() < timedelta(minutes=31) and note(11) is None)
+ok('…on the page; not before its time', 'No answer yet, trying again' in c.get('/ai-calls').text and tick().json['done'] == {} and len(asked) == k)
+ok('the timer needs its secret', tick('Bearer no').status_code == 404 and anon.get('/ai-calls/tick').status_code == 404)
+later()
+ok('its time comes: called again', tick().json['done'] == {'called': 1} and len(asked) == k + 1 and tick().json['done'] == {} and len(asked) == k + 1)
+ok("the first try's report again changes nothing", result(k, 'no_answer') == 'noted already')
+ok('picked up but said nothing counts as no answer', result(k + 1, spoke=False) == 'no answer, trying again' and row(11)['due_at'] - datetime.utcnow() > timedelta(minutes=118))
+later(); tick()
+ok('…the third time it is ours to call', result(k + 2, 'busy') == 'no_answer' and 'Tried 3 times' in ' '.join(sent[-1][1]) and note(11)['status'] == 'no_answer')
+later(); tick()
+ok('…and no fourth', len(asked) == k + 2)
+
+# At night, and several at once
+ai_calls.call_at = lambda cfg, when=None: (when or datetime.utcnow()) + timedelta(hours=9)
+n = len(asked)
+r = start(12)
+ok('at night: accepted, goes out in the morning', r.json == {'ok': True} and len(asked) == n and row(12)['status'] == 'waiting' and tick().json['done'] == {} and 'Goes out about' in c.get('/ai-calls').text)
+c.post('/requests/12/follow-up', data={'status': 'demo_done', 'note': 'Spoke myself'})
+ok('we note it ourselves first: not called', row(12)['outcome'] == 'cancelled')
+start(13); start(14)
+ai_calls.call_at = lambda cfg, when=None: when or datetime.utcnow()
+later(); ai_calls.AT_ONCE = 1
+ok('one line: one goes out', tick().json['done'] == {'called': 1} and len(asked) == n + 1 and tick().json['done'] == {})
+c.post('/requests/13/follow-up', data={'status': 'wants_plan', 'note': 'Mine'})
+ok("the next goes out when that one's over; our own status is kept", result(n + 1, outcome='not_interested') == 'not_interested' and len(asked) == n + 2 and note(13)['status'] == 'wants_plan')
+ai_calls.AT_ONCE = 3
+sql("UPDATE public.ai_calls SET due_at = due_at - interval '2 hours' WHERE status = 'calling'")
+ok('Sarvam never says how it went: told, ours to call', tick().json['done'] == {'lost': 1} and row(14)['outcome'] == 'failed' and "couldn't call Firm14" in sent[-1][0] and note(14) is None)
+
+# Sarvam says no
+fail.append('Sarvam said: no such number'); start(15); fail.clear()
+ok("couldn't start: told, stays New", row(15)['outcome'] == 'failed' and "couldn't call Firm15" in sent[-1][0] and note(15) is None)
+ok("couldn't get through: told why, stays New", result(call(16), 'failed', why='NDNC') == 'failed' and 'NDNC' in ' '.join(sent[-1][1]) and note(16) is None)
+
+# The trial run ends; switched off by hand; a test call
+with app.app_context():
+    used = ai_calls.used()
+with crypto.using_key(LEADS_KEY), le.begin() as conn:
+    conn.execute(Lead.__table__.insert(), [dict(id=i, name=f'New{i}', phone=f'9198111111{i}', business_type='interiors') for i in (20, 21, 22)])
+settings(on='1', limit=str(used + 1))
+k = call(20)
+with app.app_context():
+    ok('trial run over: switched off here and on the website', not ai_calls.settings()['on'] and copy() == '0' and 'trial run finished' in sent[-1][0])
+ok('…no new ones', start(21).json == {'ok': False})
+result(k, 'no_answer'); later()
+ok('…but its second tries still go out', tick().json['done'] == {'called': 1})
+ok('switching on again asks for a higher number', 'higher number' in settings(on='1', limit=str(used + 1)).text)
+settings(on='1', limit='50')
+result(len(asked), 'no_answer')
+ok('switched off by hand: waiting calls are cancelled, and it says so', '1 waiting call cancelled' in flat(settings(on='0')) and row(20)['outcome'] == 'cancelled')
+c.post('/ai-calls/test', data={'phone': '98000 00077', 'name': 'Owner'})
+ok('test call, with AI calls off', asked[-1][1]['user_config']['user_phone_number'] == '+919800000077')
+ok('…books nothing, and is reported', result(len(asked), outcome='demo_booked', demo_time=stamp(b)) == 'demo' and len(booked()) == 1 and 'Test call' in sent[-1][0] and 'not in the Schedule' in ' '.join(sent[-1][1]))
+page = c.get('/ai-calls').text
+ok('page: the numbers and names to keep, never the key', 'talked' in page and 'free_times' in page and 'k3y' not in page and copy() == '0')
+with app.app_context(), db.engine.connect() as conn:
+    ok('no phone number is kept with the calls', '98000000' not in str(conn.execute(text('SELECT * FROM public.ai_calls')).all()))

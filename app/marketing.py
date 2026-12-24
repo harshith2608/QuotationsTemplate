@@ -68,9 +68,10 @@ def _context():
     from .signup import website_sells
     from . import business
     offered = {k for k in BUSINESS_TYPES if business.offered(k)}   # the console's Features → Kinds of business
-    from . import pricing
+    from . import ai_calls, pricing
     price_data = pricing.load()                                     # the console's Pricing
     return dict(
+        ai_calls=ai_calls.website_on(),    # the console's AI calls: the form and the privacy policy say who may call
         product=product,
         legal_name=_env('MARKETING_LEGAL_NAME', product),
         contact_email=_env('MARKETING_CONTACT_EMAIL'),
@@ -433,7 +434,7 @@ def _validate_lead(form, ask_call_time=False):
     if ask_call_time:
         call_time = call_time_text(form.get('call_day'), form.get('call_part'))
         if not (form.get('call_day') or '').strip():
-            errors['call_day'] = 'Please choose a day for our call.'
+            errors['call_day'] = 'Please choose a day.'
         elif form.get('call_part') not in CALL_PARTS:
             errors['call_day'] = 'Please choose morning, afternoon or evening.'
         elif not call_time:
@@ -538,7 +539,7 @@ def _after_request(lead_id, data, plan, setup, alert=True):
     """A new request's Telegram alert ("📝 Trial request") and its set-up link by email, sent together. Returns the
     masked address it was emailed to, or None."""
     from concurrent.futures import ThreadPoolExecutor
-    from . import mailer, notify, signup
+    from . import ai_calls, mailer, notify, signup
 
     def tell():
         if alert:                                # a "🆕 New trial" follows once they set up their app
@@ -564,12 +565,20 @@ def _after_request(lead_id, data, plan, setup, alert=True):
     from flask import current_app
     app = current_app._get_current_object()
 
+    ai_call = alert and not plan and not setup and ai_calls.website_on()     # the AI phones them (console → AI calls)
+
     def tell_in_app():
         with app.app_context():
             tell()
 
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    def call_in_app():
+        with app.app_context():
+            ai_calls.ask_console(lead_id)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
         alert_done = pool.submit(tell_in_app)
+        if ai_call:
+            pool.submit(call_in_app)
         try:
             emailed = mail()
         except Exception:
@@ -660,12 +669,12 @@ def trial_request():
             AppSetting.set(LEAD_REF_KEY.format(lead_id), data['ref_code'])
         Lead.query.filter(Lead.created_at < now - timedelta(days=KEEP_LEADS_DAYS)).delete()
         db.session.commit()
-    from . import signup
+    from . import ai_calls, signup
     setup = signup.setup_url(lead_id) if lead_id and not plan and signup.website_offers(data['business_type']) else None
     # The Telegram alert and the set-up email take a few seconds (they wait for Telegram and the mail server): the
     # page's script asks for them separately (/trial-request/after) while it moves on, so the next page comes at once
     after = signup.make_token(lead_id) if lead_id and wants_json and lead_has('email') and (
-        setup or plan or (not dup and data.get('email'))) else None
+        setup or plan or (not dup and (data.get('email') or ai_calls.website_on()))) else None
     emailed = None
     if lead_id and not after:
         emailed = _after_request(lead_id, data, plan, setup, alert=not dup)
