@@ -43,8 +43,8 @@ DEFAULTS = {'on': False, 'from': 10, 'to': 20, 'limit': 25}
 EARLIEST, LATEST = 9, 21                # calls to businesses in India: 9 am to 9 pm
 RETRIES = [30, 120]                     # minutes after an unanswered call
 REPEAT_DAYS = 7
-AT_ONCE = 3                             # calls going on together (Sarvam's pay as you go allows 4)
-LOST_MINUTES = 60                       # no word from Sarvam this long after calling: it's ours to call
+AT_ONCE = 1                             # one call at a time (the owner's choice): the next goes out when it ends
+LOST_MINUTES = 15                       # no word from Sarvam this long after calling (5 minutes at most): it's ours to call
 FIELDS = {'org': 'Organisation ID', 'workspace': 'Workspace ID', 'agent': 'Agent ID', 'version': 'Agent version',
           'connection': 'Connection ID', 'number': 'Number it calls from'}
 INPUTS = ('first_name', 'company', 'business', 'city', 'preferred_time', 'today', 'free_times', 'price_line')
@@ -415,7 +415,7 @@ def button(row, now=None):
         return 'AI is calling now', False
     if row['status'] == 'waiting':
         now = now or datetime.utcnow()
-        return ('AI call goes out ' + (f'{row["due_at"] + IST:%a %-d %b, %-I:%M %p}' if row['due_at'] > now else 'in a moment')), False
+        return ('AI call goes out ' + (f'{row["due_at"] + IST:%a %-d %b, %-I:%M %p}' if row['due_at'] > now else 'when the one before ends')), False
     booked = bool(row['booked_for'] and row['booked_for'] > (now or datetime.utcnow()))
     return f'AI call: {OUTCOMES.get(row["outcome"], "done").lower()}', row['outcome'] != 'stop' and not booked
 
@@ -438,7 +438,7 @@ def run_due(lead_of, only=None, tell=True):
             _tell_failed(lead_of(row['lead_id']) or {}, row['lead_id'], 'It called, but Sarvam did not say how it went.')
     if call_at(cfg, now) != now:
         return done
-    for _ in range(AT_ONCE):
+    for _ in range(AT_ONCE + 2):                           # (one that couldn't start: on to the next)
         with db.engine.begin() as conn:
             conn.execute(text('LOCK TABLE public.ai_calls IN SHARE ROW EXCLUSIVE MODE'))      # (one of us picks at a time)
             row = conn.execute(text(

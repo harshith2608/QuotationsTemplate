@@ -180,11 +180,10 @@ c.post('/requests/12/follow-up', data={'status': 'demo_done', 'note': 'Spoke mys
 ok('we note it ourselves first: not called', row(12)['outcome'] == 'cancelled')
 start(13); start(14)
 ai_calls.call_at = lambda cfg, when=None: when or datetime.utcnow()
-later(); ai_calls.AT_ONCE = 1
+later()
 ok('one line: one goes out', tick().json['done'] == {'called': 1} and len(asked) == n + 1 and tick().json['done'] == {})
 c.post('/requests/13/follow-up', data={'status': 'wants_plan', 'note': 'Mine'})
 ok("the next goes out when that one's over; our own status is kept", result(n + 1, outcome='not_interested') == 'not_interested' and len(asked) == n + 2 and note(13)['status'] == 'wants_plan')
-ai_calls.AT_ONCE = 3
 sql("UPDATE public.ai_calls SET due_at = due_at - interval '2 hours' WHERE status = 'calling'")
 ok('Sarvam never says how it went: told, ours to call', tick().json['done'] == {'lost': 1} and row(14)['outcome'] == 'failed' and "couldn't call Firm14" in sent[-1][0] and note(14) is None)
 
@@ -247,9 +246,18 @@ ok('…at night: waits for the morning, and says when', 'The AI will call HandFi
 ai_calls.call_at = lambda cfg, when=None: when or datetime.utcnow()
 c.post('/requests/34/follow-up', data={'status': 'contacted'})
 ok('…noting it ourselves stops it', row(34)['outcome'] == 'cancelled')
+sql("UPDATE public.ai_calls SET status = 'done', outcome = 'failed' WHERE status <> 'done'")
+n = len(asked); press(35); page = flat(press(36))
+ok('…two pressed: one at a time, the second when the first ends', len(asked) == n + 1 and 'will call HandFirm36: when the one before ends' in page and row(36)['status'] == 'waiting')
+tick()
+ok('…the timer waits for it too', len(asked) == n + 1)
+result(n + 1, 'no_answer')
+ok('…the first ends (no answer): the second goes out', len(asked) == n + 2 and row(36)['status'] == 'calling' and row(35)['status'] == 'waiting')
+result(n + 2, outcome='call_later'); n = len(asked)
 with app.app_context():
     ok("…these don't use up the trial run", ai_calls.used() == used_before)
 ok('…an unknown request, or another site to go back to', c.post('/requests/9999/ai-call').status_code == 404 and c.post('/requests/33/ai-call', data={'next': '//evil.example'}).headers['Location'].startswith('/requests'))
+n = len(asked)
 ok('…the owner only', anon.post('/requests/35/ai-call').status_code == 302 and 'console.ai_call_lead' in console_team.OWNER_ONLY and len(asked) == n)
 key_ = os.environ.pop('SARVAM_API_KEY')
 ok('…no button until calling is set up', '/ai-call"' not in c.get('/requests?view=all').text + c.get('/calls').text + c.get('/today').text and 'Still to add' in flat(press(35)))
