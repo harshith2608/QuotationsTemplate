@@ -144,7 +144,19 @@ ok('result: demo, booked at that time', result(1, outcome='demo_booked', demo_ti
 ok('the same report twice: noted once', result(1, outcome='demo_booked', demo_time=stamp(a)) == 'noted already' and len(sent) == n + 1 and len(booked()) == 1)
 x = note(1)
 ok('on the request: status, next day, what was said', x['status'] == 'demo_booked' and x['next_on'] == a.date() and 'Wants to see kitchens.' in x['note'] and 'Quotes now with: Excel' in x['note'] and x['by_user'] == 'AI call')
+with app.app_context():
+    ok('…in one note, its time first', len(console_team.followups([1])[1]) == 1 and x['note'].startswith(followups.when_text(a - ai_calls.IST) + '. Wants to see') and 'emo booked' not in x['note'])
 ok('Telegram and Sales calls say so', 'demo booked: Firm1' in sent[-1][0] and 'Firm1' in c.get('/calls').text)
+keep_at = a - ai_calls.IST
+far = datetime.utcnow() + timedelta(days=4)
+sql('UPDATE public.console_appointments SET at = :a', a=far)
+page, says = c.get('/calls').text, followups.when_text(far)
+ok('a demo days ahead: at the top of Sales calls, on their card, and on Today under Coming up', page.index('id="schedule"') < page.index('id="new-requests"')
+   and 'Firm1' in page[page.index('id="schedule"'):page.index('id="new-requests"')] and f'📅 {says}' in c.get('/requests?view=all').text
+   and all(w in c.get('/today').text for w in ('Coming up', f'📅 {says}')))
+sql('UPDATE public.console_appointments SET at = :a', a=datetime.utcnow() - timedelta(hours=3))
+ok('…a missed one says so', '📅 missed: ' in c.get('/requests?view=all').text and 'Coming up' not in c.get('/today').text)
+sql('UPDATE public.console_appointments SET at = :a', a=keep_at)
 def call(i):
     start(i)
     return len(asked)
@@ -262,6 +274,45 @@ ok('…the owner only', anon.post('/requests/35/ai-call').status_code == 302 and
 key_ = os.environ.pop('SARVAM_API_KEY')
 ok('…no button until calling is set up', '/ai-call"' not in c.get('/requests?view=all').text + c.get('/calls').text + c.get('/today').text and 'Still to add' in flat(press(35)))
 os.environ['SARVAM_API_KEY'] = key_
+
+# Reminders on Telegram before each booked demo or call
+sql("UPDATE public.console_appointments SET status = 'done'")
+from app import console
+rem = lambda h='Bearer cron-test': anon.get('/reminders/tick', headers={'Authorization': h})
+now = datetime.utcnow().replace(second=5, microsecond=0)
+def booking(slug, minutes, mode='video', link=None):
+    return sql("INSERT INTO public.console_appointments (slug, at, mode, link, note) VALUES (:s, :a, :m, :l, 'Kitchen') RETURNING id",
+               s=slug, a=now + timedelta(minutes=minutes), m=mode, l=link).scalar()
+def run(at=now):
+    n = len(sent)
+    with app.test_request_context():
+        console.send_call_reminders(at)
+    return sent[n:]
+d1, d2 = booking('lead:35', 50), booking('some-trial', 200, 'call')
+ok('reminder: not 50 minutes before, as the next run still gives 30', run() == [])
+got = run(now + timedelta(minutes=15))
+ok('…35 minutes before: who, when, number, and to send the link', len(got) == 1 and got[0][0] == '⏰ In 35 minutes: HandFirm35' and got[0][2]['phone'] == '919777777735'
+   and followups.when_text(now + timedelta(minutes=50)) in got[0][1][0] and 'Send them the video call link.' in got[0][1] and 'Kitchen' in got[0][1])
+ok('…once', run(now + timedelta(minutes=30)) == [])
+sql('UPDATE public.console_appointments SET at = :a WHERE id = :i', a=now + timedelta(minutes=90), i=d1)
+ok('…moved: again for the new time', run(now + timedelta(minutes=30)) == [] and len(run(now + timedelta(minutes=50))) == 1)
+ok('…a trial whose details can\'t be read is still reminded of', [x[0] for x in run(now + timedelta(minutes=160))] == ['⏰ In 40 minutes: some-trial'])
+starts = [now.replace(hour=h, minute=0, second=0) + timedelta(minutes=q) for h in (3, 9, 14) for q in (0, 15, 30, 45)]
+ticks = [now.replace(hour=h, minute=m, second=s) for h in range(1, 17) for m in (10, 25, 40, 55) for s in (1, 58)]
+def first(at):
+    return next((at - t).total_seconds() / 60 for t in ticks if t < at < t + timedelta(minutes=45))
+ok('…always 30 to 45 minutes before, at the times the timer runs', all(30 <= first(x) <= 45 for x in starts))
+d3 = booking('lead:36', 40, link='https://meet.google.com/abc'); booking('lead:36', 35); sql("UPDATE public.console_appointments SET status = 'cancelled' WHERE at = :a", a=now + timedelta(minutes=35))
+real_send, notify.send = notify.send, lambda *a, **k: False
+run(); notify.send = real_send
+got = run()
+ok('…Telegram down: tried again the next time; a cancelled one never', len(got) == 1 and 'https://meet.google.com/abc' in got[0][1] and 'Send them the video call link.' not in got[0][1])
+booking('lead:33', 20)
+ok('…the timer: its secret, and nothing without Telegram', rem('Bearer no').status_code == 404 and rem().json == {'ok': True, 'sent': 0})
+os.environ.update(TELEGRAM_BOT_TOKEN='t', TELEGRAM_CHAT_ID='1')
+ok('…with it, a late booking too', rem().json == {'ok': True, 'sent': 1} and 'HandFirm33' in sent[-1][0] and 'a Telegram reminder comes' in flat(c.get('/calls')))
+for k in ('TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'):
+    os.environ.pop(k)
 
 # The QA copy: these two get past the QA key (each has its own signature); everything else still asks for it
 os.environ.update(QA_MODE='1', QA_ACCESS_KEY='qa-test-key-123')

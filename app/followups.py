@@ -51,6 +51,7 @@ DDL = [
         note       VARCHAR(500),
         status     VARCHAR(12) NOT NULL DEFAULT 'booked', -- 'booked' / 'done' / 'cancelled'
         created_at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'utc'))""",
+    'ALTER TABLE public.console_appointments ADD COLUMN IF NOT EXISTS reminded_for TIMESTAMP',   # the time we were reminded of
     'CREATE INDEX IF NOT EXISTS console_appointments_at ON public.console_appointments (status, at)',
 ]
 
@@ -259,6 +260,28 @@ def appointments(days=7, now=None):
         rows = conn.execute(text("SELECT * FROM public.console_appointments WHERE status = 'booked' AND at < :until "
                                  'ORDER BY at'), {'until': now + timedelta(days=days)}).mappings().all()
     return [dict(r, missed=r['at'] < now - timedelta(minutes=30)) for r in rows]
+
+
+REMIND_MINUTES, TICK_MINUTES = 30, 15        # reminded at least 30 minutes before; the timer runs every 15
+
+
+def take_reminders(now=None):
+    """Booked demos and calls to remind us of now: starting before the next run could still give REMIND_MINUTES' notice.
+    Each is taken once (again if it's moved to another time)."""
+    ensure_tables()
+    now = now or datetime.utcnow()
+    with db.engine.begin() as conn:
+        rows = conn.execute(text(
+            "UPDATE public.console_appointments SET reminded_for = at WHERE status = 'booked' AND at > :now AND at < :until "
+            'AND reminded_for IS DISTINCT FROM at RETURNING *'),
+            {'now': now, 'until': now + timedelta(minutes=REMIND_MINUTES + TICK_MINUTES)}).mappings().all()
+    return sorted((dict(r) for r in rows), key=lambda r: r['at'])
+
+
+def untake_reminder(aid):
+    """It couldn't be sent: the next run tries again."""
+    with db.engine.begin() as conn:
+        conn.execute(text('UPDATE public.console_appointments SET reminded_for = NULL WHERE id = :i'), {'i': aid})
 
 
 def finish_appointment(aid, done=True, note=''):

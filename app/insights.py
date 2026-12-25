@@ -98,14 +98,14 @@ def today_view():
     who.update({s: c.get('company') or c.get('name') or s for s, c in contacts.items()})
     page = lambda slug: customer_page(slug) if slug in is_customer else trial_page(slug) if slug in contacts else url_for('console.payments')
 
-    def calls():
+    def calls(later=False):
         out = []
-        for a in followups.appointments(days=2):
-            if a['missed'] or ist_date(a['at']) <= today:
+        for a in followups.appointments(days=8):
+            if not later and (a['missed'] or ist_date(a['at']) <= today) or later and not a['missed'] and ist_date(a['at']) > today:
                 lead = console._lead_row(a['slug']) if a['slug'].startswith('lead:') else None
                 name = ((lead['contact'].get('company') or lead['contact'].get('name')) if lead else None) or who.get(a['slug'], a['slug'])
                 out.append({'text': name, 'sub': ('Missed: ' if a['missed'] else '') + followups.when_text(a['at']),
-                            'href': url_for('console.calls_page'), 'bad': a['missed']})
+                            'href': url_for('console.calls_page') + '#schedule', 'bad': a['missed']})
         return out
 
     def requests():
@@ -202,7 +202,12 @@ def today_view():
     except Exception as exc:
         this_month['spent'] = None
         problems.append(f'Spends: {str(exc)[:120]}')
-    return {'groups': groups, 'problems': problems, 'yesterday': yesterday, 'month': this_month, 'today': today}
+    try:
+        coming = calls(later=True)                 # the next days' (on the page; the morning message has today's)
+    except Exception:
+        db.session.rollback()
+        coming = []
+    return {'groups': groups, 'coming': coming, 'problems': problems, 'yesterday': yesterday, 'month': this_month, 'today': today}
 
 
 def _day(d, today):

@@ -556,12 +556,11 @@ def _spoke(call):
 
 def _book(row, at):
     """Book the time agreed on the call, if it is still free. Returns the appointment's id or None."""
-    from . import callbook, console_team, followups
+    from . import callbook, followups
     if at not in _flat(callbook.slots()):
         return None
     aid = followups.book(f'lead:{row["lead_id"]}', at, mode='video', note='Agreed with the AI on the phone')
     _set(row['id'], appointment=aid, booked_for=at - IST)
-    console_team.add_followup(row['lead_id'], BY, 'demo_booked', f'Demo booked for {followups.when_text(at - IST)}', at.date())
     return aid
 
 
@@ -628,16 +627,18 @@ def finished(report, lead_of):
         return outcome
     notes = console_team.followups([lead_id]).get(lead_id, [])
     ours = next((n for n in notes if n['by_user'] != BY and n['at'] >= row['started_at']), None)     # noted since the call was asked for: ours wins
-    if ours:
-        keep, next_on = notes[0]['status'], notes[0]['next_on']
-    elif booked:
+    if booked:
         keep, next_on = 'demo_booked', booked.date()
+    elif ours:
+        keep, next_on = notes[0]['status'], notes[0]['next_on']
     elif outcome in ('not_interested', 'stop'):
         keep, next_on = 'not_interested', None
     else:
         keep, next_on = ('no_answer' if outcome == 'no_answer' else 'contacted'), plan_mod.today()
     if not (ours and outcome == 'no_answer'):
-        console_team.add_followup(lead_id, BY, keep, OUTCOMES[outcome] + (f'. {words}' if words else ''), next_on)
+        # The status is shown before the note, so it isn't said twice; a demo's time comes first
+        first = when if booked else '' if OUTCOMES[outcome] == console_team.STATUSES[keep] else OUTCOMES[outcome]
+        console_team.add_followup(lead_id, BY, keep, '. '.join(filter(None, (first, words))), next_on)
     icon = {'demo': '📅', 'no_answer': '📵', 'not_interested': '👎', 'stop': '🚫'}.get(outcome, '🤖')
     todo = {'demo': 'Send them the video call link on WhatsApp.', 'no_answer': f'Tried {row["tries"]} times. Please call or WhatsApp them.',
             'person': 'Please call them now.', 'interested': 'Please call them to fix the demo.', 'callback': 'Please call them back.',

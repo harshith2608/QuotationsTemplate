@@ -110,8 +110,8 @@ def create_app(config_name='default'):
 
     from .marketing import serve_cdn_copy
     app.before_request_funcs.setdefault(None, []).insert(0, serve_cdn_copy)   # website: ad clicks get the CDN's copy
-    # The console's half-hourly timer (vercel.json is shared by every project): answered here without waking a database
-    app.before_request_funcs[None].insert(0, lambda: ('', 404) if request.path == '/ai-calls/tick' else None)
+    # The console's timers in the day (vercel.json is shared by every project): answered here without waking a database
+    app.before_request_funcs[None].insert(0, lambda: ('', 404) if request.path in ('/ai-calls/tick', '/reminders/tick') else None)
     app.before_request(tenancy.resolve_tenant)
     app.teardown_request(tenancy.release_tenant)
     from .profiles import apply_for_request

@@ -1,7 +1,7 @@
 {# Sales calls → Schedule: booked demos (with time) and call-backs (by day) for the next 7 days; missed ones under today. #}
 <div class="card stack" id="schedule">
   <div><strong>📅 Schedule</strong> <span class="muted small">demos and call-backs, next 7 days · book a demo from
-    "How did the call go?" → Demo booked</span></div>
+    "How did the call go?" → Demo booked{% if reminders %} · ⏰ a Telegram reminder comes 30 to 45 minutes before each{% endif %}</span></div>
   {% if not schedule %}<p class="muted small" style="margin:0">Nothing booked yet.</p>{% endif %}
   {% for day, items in schedule %}
   <div>

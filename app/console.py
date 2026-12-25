@@ -1955,7 +1955,7 @@ def _call_dates():
 @console_bp.route('/calls')
 @login_required
 def calls_page():
-    from . import followups
+    from . import followups, notify
     view = request.args.get('show', 'to_call')
     q = request.args.get('q', '')
     rows, counts, every = _call_rows(view, q, with_all=True)
@@ -1978,7 +1978,7 @@ def calls_page():
         _with_ai_calls(requests_due)
     return render_template('console/calls.html', rows=rows, counts=counts, view=view, q=q, views=CALL_VIEWS,
                            all_rows=all_rows, trials_page=trials_page, requests_pg=requests_page_,
-                           schedule=schedule, modes=followups.MODES, requests_due=requests_due,
+                           schedule=schedule, modes=followups.MODES, reminders=notify.enabled(), requests_due=requests_due,
                            statuses=console_team.STATUSES, today=today, lead_wa=texts.get('lead_whatsapp')[1],
                            trial_cap=console_team.trial_days_cap(g.console_member) if is_member() else 90,
                            outcomes=followups.OUTCOMES, stages=followups.STAGES, answers=_call_answers(),
@@ -2557,8 +2557,18 @@ def _with_followups(leads):
     from . import console_team
     notes = console_team.followups([l['id'] for l in leads])
     today = (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
+    from . import followups as schedule
+    demos = {}
+    try:
+        for a in schedule.appointments(days=60):           # (soonest first; a missed one gives way to one to come)
+            if demos.get(a['slug'], {'missed': True})['missed']:
+                demos[a['slug']] = a
+    except Exception:
+        db.session.rollback()
     for l in leads:
         l['notes'] = notes.get(l['id'], [])
+        a = demos.get(f"lead:{l['id']}")
+        l['demo'] = {'when': schedule.when_text(a['at']), 'missed': a['missed']} if a else None
         last = l['notes'][0] if l['notes'] else None
         l['status'] = last['status'] if last else 'new'
         l['next_on'] = last['next_on'] if last else None
@@ -4381,6 +4391,50 @@ def ai_calls_report():
     except Exception:
         current_app.logger.exception('Waiting AI calls not made')
     return jsonify({'ok': True, 'result': done})
+
+
+def send_call_reminders(now=None):
+    """Telegram, 30 to 45 minutes before each booked demo or call: who, when, their number and the link. Returns how many."""
+    from . import followups, notify
+    now, sent, rows = now or datetime.utcnow(), 0, None
+    for a in followups.take_reminders(now):
+        try:
+            r = _lead_row(a['slug'])
+            if r is None and not a['slug'].startswith('lead:'):
+                if rows is None:
+                    rows = _followup_trials()
+                contact = rows[1].get(a['slug']) or {}
+                own = next((t.get('company_name') for t in rows[0] if t['slug'] == a['slug']), '')
+                r = {'contact': dict(contact, company=contact.get('company') or own), 'phone': contact.get('phone')}
+        except Exception:                                  # a reminder without their details beats none
+            db.session.rollback()
+            current_app.logger.exception('Reminder: contact not read')
+            r = None
+        r = r or {'contact': {}, 'phone': ''}
+        c, video = r['contact'], a['mode'] == 'video'
+        minutes = max(1, round((a['at'] - now).total_seconds() / 60))
+        ok = notify.send(
+            f"⏰ In {minutes} minute{'' if minutes == 1 else 's'}: {c.get('company') or c.get('name') or a['slug']}",
+            [f"{followups.when_text(a['at'])} · {followups.MODES.get(a['mode'], a['mode']).lower()}", c.get('name') if c.get('company') else '',
+             a['link'] or ('Send them the video call link.' if video else ''), (a['note'] or '')[:300]],
+            phone=r.get('phone') or '', console_path='/calls#schedule')
+        if ok:
+            sent += 1
+        else:
+            followups.untake_reminder(a['id'])
+    return sent
+
+
+@console_bp.route('/reminders/tick')
+def reminders_tick():
+    """Every 15 minutes in the day (Vercel Cron, Authorization: Bearer CRON_SECRET): Telegram reminders of booked demos and
+    calls. Doesn't touch the database until Telegram is set up."""
+    from flask import jsonify
+    from . import notify
+    secret = (os.environ.get('CRON_SECRET') or '').strip()
+    if not secret or not hmac.compare_digest(request.headers.get('Authorization', ''), f'Bearer {secret}'):
+        abort(404)
+    return jsonify({'ok': True, 'sent': send_call_reminders() if notify.enabled() else 0})
 
 
 @console_bp.route('/ai-calls/tick')

@@ -50,4 +50,4 @@ def down(*a, **k): raise OSError('down')
 ai_calls.urllib.request.urlopen = down
 n, r = len(alerts), ask('9844444444')
 ok(f"the console can't be reached: the request still comes in ({r.status_code}, {len(alerts) - n} alert)", r.status_code == 200 and len(alerts) == n + 1)
-ok("the console's timer is answered here without a database", c.get('/ai-calls/tick').status_code == 404)
+ok("the console's timer is answered here without a database", c.get('/ai-calls/tick').status_code == c.get('/reminders/tick').status_code == 404)

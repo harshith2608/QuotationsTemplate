@@ -8,6 +8,8 @@
       {% elif l.view == 'closed' %}<span class="badge b-other">Not interested</span>
       {% elif l.status != 'new' %}<span class="badge b-reminder">{{ statuses[l.status] }}</span>
       {% else %}<span class="badge b-due">New</span>{% endif %}
+      {% if l.demo %}{% set d = ('📅 missed: ' if l.demo.missed else '📅 ') ~ l.demo.when %}
+      {% if can('console.calls_page') %}<a class="badge {{ 'b-due' if l.demo.missed else 'b-active' }}" href="{{ url_for('console.calls_page') }}#schedule" title="On the Schedule">{{ d }}</a>{% else %}<span class="badge {{ 'b-due' if l.demo.missed else 'b-active' }}">{{ d }}</span>{% endif %}{% endif %}
       <span class="muted small" style="margin-left:auto">asked {{ l.created_at|ist }}</span>
     </div>
     <div class="small">
