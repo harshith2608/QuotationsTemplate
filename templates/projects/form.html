@@ -81,6 +81,12 @@
   <a class="btn btn-sm btn-outline-primary fw-semibold" href="{{ url_for('ai_tools.draft') }}"><i class="bi bi-stars me-1"></i>Draft from a message or notes</a>{% if demo_mode %}<span class="badge text-bg-success">In the free trial</span>{% endif %}
 </div>
 {% endif %}
+{% if changed %}
+<div class="alert alert-info py-2 small" id="aiChanges">
+  <div class="fw-semibold mb-1"><i class="bi bi-stars me-1"></i>Changed by the assistant, not saved yet. Check it, then tap Update Quotation.</div>
+  <ul class="mb-0 ps-3">{% for line in changed.said %}<li>{{ line }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
 {% if ai_draft %}
 <div class="alert alert-info py-2 small" id="aiDraftNotes">
   <div class="fw-semibold mb-1"><i class="bi bi-stars me-1"></i>Drafted from {{ 'your notes' if ai_draft.photos else 'the message' }}{% if ai_draft.title %}: {{ ai_draft.title }}{% endif %}.
@@ -215,11 +221,11 @@
   <input type="hidden" name="draft_id" id="draft_id_field"
          value="{{ project.id if project and project.status == 'draft' else '' }}">
   <input type="hidden" name="discount_type"  id="discount_type_field"
-         value="{{ project.discount_type if project else (start.discount_type if start else 'none') }}">
+         value="{{ changed.discount[0] if changed and changed.discount else project.discount_type if project else (start.discount_type if start else 'none') }}">
   <input type="hidden" name="discount_value" id="discount_value_field"
-         value="{{ project.discount_value if project else (start.discount_value if start else '0') }}">
+         value="{{ changed.discount[1] if changed and changed.discount else project.discount_value if project else (start.discount_value if start else '0') }}">
   <input type="hidden" name="extra_charges" id="extra_charges_field"
-         value="{{ request.form.get('extra_charges', '[]') if request.method == 'POST' else ((project.extra_charges if project else (start.extra_charges if start and start.extra_charges else []))|tojson|forceescape) }}">
+         value="{{ request.form.get('extra_charges', '[]') if 'extra_charges' in request.form else ((project.extra_charges if project else (start.extra_charges if start and start.extra_charges else []))|tojson|forceescape) }}">
 
   <div class="row g-3">
     <!-- LEFT: Customer + Rooms -->

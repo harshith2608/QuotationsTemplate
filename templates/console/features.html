@@ -68,7 +68,8 @@
       <strong>{{ 'On' if helper.on else 'Off' }}</strong> for every paying customer in the shared app (never on a free
       trial). When on, every page has an <em>Ask</em> button: a chat that answers how to use QuoteRoom, and questions
       about their own quotations and rates, and prepares a new quotation from what they type (it opens filled in, they
-      check and save; one AI use). It never changes or sends anything itself. Staff see only what
+      check and save; one AI use). It also prepares changes to a saved quotation, and for admins to rates and some
+      settings. Nothing is saved until the person confirms it, and it never sends or deletes anything. Staff see only what
       they're allowed to. What they ask isn't kept. For one customer only: the same switch is on their page under Customers.
       Turning it on here turns it on for all of them, and you can then turn it off for one. A business on its own app:
       <span class="mono">ASSISTANT=1</span>, with <span class="mono">ASSISTANT_MONTH</span> and

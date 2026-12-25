@@ -12,7 +12,7 @@
     <textarea id="askText" rows="1" maxlength="1000" class="form-control" placeholder="Ask a question…" aria-label="Your question"></textarea>
     <button type="submit" class="btn btn-primary ki-btn-primary" id="askSend" aria-label="Send"><i class="bi bi-send"></i></button>
   </form>
-  <div class="ki-ask-foot" id="askFoot">It saves nothing by itself. It can be wrong: check amounts.</div>
+  <div class="ki-ask-foot" id="askFoot">Nothing changes until you confirm. It can be wrong: check amounts.</div>
 </section>
 <script>
 (() => {
@@ -56,7 +56,8 @@
     const b = document.createElement('button'), face = `<i class="bi bi-${icon} me-1"></i>${esc(label)}`;
     b.className = 'btn btn-sm btn-primary ki-btn-primary'; b.innerHTML = face;
     f.appendChild(b);
-    f.addEventListener('submit', () => {
+    f.addEventListener('submit', e => {
+      if (document.getElementById('projectForm') && !confirm('Open it? Anything not saved on this page is lost.')) { e.preventDefault(); return; }
       try { sessionStorage.setItem(KEY + '-open', ''); } catch (e) {}      // the form opens without the chat over it
       setTimeout(() => { b.disabled = true; b.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>${waiting}`; });
     });
@@ -69,15 +70,47 @@
     for (const t of q.templates || []) opener(el, {{ url_for('assistant.from_template')|tojson }},
       {template: t.id, name: q.customer && q.customer.name, mobile: q.customer && q.customer.mobile},
       `${t.name} (${t.lines} line${t.lines === 1 ? '' : 's'})`, 'files', 'Opening…');
+    if (q.edit) {
+      const ul = document.createElement('ul'); ul.className = 'ki-ask-changes';
+      ul.innerHTML = q.edit.said.map(s => `<li>${esc(s)}</li>`).join(''); el.appendChild(ul);
+      opener(el, {{ url_for('assistant.edit')|tojson }}, {token: q.edit.token}, 'Open with these changes', 'pencil', 'Opening…');
+    }
+    if (q.apply) card(el, q.apply);
   }
-  const shown = q => !q ? '' : '\n(Buttons were shown: ' + (q.requirements ? 'open a quotation for: ' + q.requirements
-    : 'templates ' + (q.templates || []).map(t => t.name).join(', ')) + ')';
+  // Rates or settings: each old → new value, changed only by Apply
+  function card(el, a) {
+    const box = document.createElement('div'); box.className = 'ki-ask-card';
+    box.innerHTML = `<strong>${esc(a.title)}</strong>` + a.rows.map(r => `<div class="ki-ask-row"><div>${esc(r.label)}</div>`
+      + `<div class="old">${esc(r.old)}</div><div class="new">${esc(r.new)}</div></div>`).join('') + `<div class="note">${esc(a.note)}</div>`;
+    const b = document.createElement('button'), say = document.createElement('div');
+    b.type = 'button'; b.className = 'btn btn-sm btn-primary ki-btn-primary'; say.className = 'note';
+    const finished = text => { b.remove(); say.className = 'note text-success fw-semibold'; say.textContent = text; };
+    b.textContent = 'Apply';
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = 'Saving…'; say.textContent = '';
+      try {
+        const r = await fetch({{ url_for('assistant.apply')|tojson }}, {method: 'POST',
+          headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRFToken': {{ csrf_token()|tojson }}},
+          body: JSON.stringify({token: a.token})});
+        const d = await r.json();
+        if (d.done) { a.done = d.done; keep(); finished(d.done + ' Refresh the page to see it there.'); return; }
+        say.textContent = d.error || 'That didn\'t work. Refresh the page and try again.';
+      } catch (e) { say.textContent = 'No answer came back. Refresh the page and check before trying again.'; }
+      say.className = 'note text-danger'; b.disabled = false; b.textContent = 'Apply';
+    };
+    box.append(b, say); el.appendChild(box);
+    if (a.done) finished(a.done);
+  }
+  const shown = q => !q ? '' : '\n(Shown with it: ' + [q.requirements && 'a button to open a quotation for: ' + q.requirements,
+    q.templates && 'templates ' + q.templates.map(t => t.name).join(', '), q.edit && 'a button for these changes to ' + q.edit.customer + ': ' + q.edit.said.join('; '),
+    q.apply && (q.apply.done ? 'APPLIED: ' : 'a card, not applied yet: ') + q.apply.rows.slice(0, 20).map(r => r.label + ' to ' + String(r.new).slice(0, 80)).join('; ')]
+    .filter(Boolean).join(' ') + ')';
   function draw() {
     log.innerHTML = '';
     if (!chat.length) {
-      bubble('assistant', '<p>Ask me how to do something, about your quotations and rates, or to make a quotation.</p>');
+      bubble('assistant', '<p>Ask me how to do something, about your quotations and rates, or to make or change a quotation.</p>');
       const tips = document.createElement('div'); tips.className = 'ki-ask-tips';
-      for (const t of {{ (['Explain this quotation\'s total', 'How do I send it on WhatsApp?', 'Which quotations did I make this week?']
+      for (const t of {{ (['Explain this quotation\'s total', 'Give 5% discount on this quotation', 'How do I send it on WhatsApp?']
                           if request.view_args and request.view_args.get('project_id') else
                           ['Make a quotation', 'Which quotations did I make this week?', 'How do I give a discount?'])|tojson }}) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = t;
@@ -85,7 +118,7 @@
       }
       log.appendChild(tips);
     }
-    for (const m of chat) { const el = bubble(m.role, m.role === 'user' ? `<p>${esc(m.text)}</p>` : html(m.text)); if (m.quotation) prepared(el, m.quotation); }
+    for (const m of chat) { const el = bubble(m.role, m.role === 'user' ? `<p>${esc(m.text)}</p>` : html(m.text)); if (m.made) prepared(el, m.made); }
   }
   function show(on) {
     panel.hidden = !on; open.hidden = on; open.setAttribute('aria-expanded', on);
@@ -102,12 +135,12 @@
     try {
       const r = await fetch({{ url_for('assistant.ask')|tojson }}, {method: 'POST',
         headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRFToken': {{ csrf_token()|tojson }}},
-        body: JSON.stringify({q: text, history: chat.slice(-8).map(m => ({role: m.role, text: m.text + shown(m.quotation)})), path: location.pathname, title: document.title})});
+        body: JSON.stringify({q: text, history: chat.slice(-8).map(m => ({role: m.role, text: m.text + shown(m.made)})), path: location.pathname, title: document.title})});
       const d = await r.json();
       if (d.answer) {
-        chat.push({role: 'user', text}, {role: 'assistant', text: d.answer, quotation: d.quotation || undefined}); keep();
+        chat.push({role: 'user', text}, {role: 'assistant', text: d.answer, made: d.made || undefined}); keep();
         wait.innerHTML = html(d.answer);
-        if (d.quotation) prepared(wait, d.quotation);
+        if (d.made) prepared(wait, d.made);
         if (d.left <= 10) $('askFoot').textContent = `${d.left} message${d.left === 1 ? '' : 's'} left.`;
       } else {
         wait.innerHTML = `<p class="text-danger">${esc(d.error || 'That didn\'t work. Refresh the page and try again.')}</p>`

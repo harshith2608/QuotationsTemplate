@@ -1102,13 +1102,13 @@ def edit_project(project_id):
     if not access.can_edit(project, current_user):     # admin, its creator, or staff given "Can edit"
         abort(403)
 
-    master_rooms = __import__('app.business', fromlist=['room_names']).room_names()
-    master_items = __import__('app.business', fromlist=['item_names']).item_names()
-    item_rates = _get_item_rates()
     rooms = project.rooms_with_items()           # once, for the form's materials and (on GET) the rooms themselves
     form_cat = _form_catalog(project, rooms)
 
     if request.method == 'POST':
+        master_rooms = __import__('app.business', fromlist=['room_names']).room_names()
+        master_items = __import__('app.business', fromlist=['item_names']).item_names()
+        item_rates = _get_item_rates()
         customer_name  = request.form.get('customer_name', '').strip()
         mobile         = request.form.get('mobile', '').strip()
         email          = request.form.get('email', '').strip()
@@ -1191,25 +1191,25 @@ def edit_project(project_id):
         flash('Quotation saved successfully!' if was_draft else 'Quotation updated successfully!', 'success')
         return redirect(url_for('projects.view_project', project_id=project.id))
 
-    from . import item_costs
-    existing_json = _build_rooms_json(project, rooms if request.method == 'GET' else None, costs=item_costs.can_edit())
-    return render_template('projects/form.html',
-                           title='Edit Quotation',
-                           master_rooms=master_rooms,
-                           master_items=master_items,
-                           **form_cat,
-                           item_rates=item_rates,
-                           price_list=_get_price_list(),
-                           form_data={
-                               'customer_name': project.customer_name,
-                               'mobile': project.mobile,
-                               'alt_mobile': __import__('app.alt_mobile', fromlist=['get']).get(project.id),
-                               'email': project.email or '',
-                               'address': project.address or '',
-                               'plywood_thickness': project.plywood_thickness or ''
-                           },
-                           rooms_json=existing_json,
-                           project=project)
+    return render_edit_form(project, rooms, form_cat)
+
+
+def render_edit_form(project, rooms=None, form_cat=None, changed=None):
+    """A saved quotation's edit form. changed: the assistant's changes, not saved yet (app/assistant_make.py):
+    {'rooms', 'said', 'discount', 'customer'}."""
+    from . import business, item_costs
+    rooms = project.rooms_with_items() if rooms is None else rooms
+    form_data = {'customer_name': project.customer_name, 'mobile': project.mobile,
+                 'alt_mobile': __import__('app.alt_mobile', fromlist=['get']).get(project.id),
+                 'email': project.email or '', 'address': project.address or '',
+                 'plywood_thickness': project.plywood_thickness or ''}
+    return render_template('projects/form.html', title='Edit Quotation', master_rooms=business.room_names(),
+                           master_items=business.item_names(), **(form_cat or _form_catalog(project, rooms)),
+                           item_rates=_get_item_rates(), price_list=_get_price_list(),
+                           form_data={**form_data, **(changed['customer'] if changed else {})},
+                           rooms_json=json.dumps(changed['rooms']) if changed else
+                           _build_rooms_json(project, rooms, costs=item_costs.can_edit()),
+                           changed=changed, project=project)
 
 
 def _build_rooms_json(project, rooms=None, costs=False):
