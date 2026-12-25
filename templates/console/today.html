@@ -33,6 +33,14 @@
 {% if not v.problems %}<h2>To do</h2><div class="card muted">Nothing waiting for you.</div>{% endif %}
 {% endfor %}
 
+{% if v.coming %}
+<h2><a href="{{ url_for('console.calls_page') }}#schedule" style="color:inherit;text-decoration:none">Coming up</a> <span class="badge b-active">{{ v.coming|length }}</span></h2>
+<div class="card todo">
+  {% for r in v.coming[:8] %}<a href="{{ r.href }}"><strong>{{ r.text }}</strong><span class="small muted">📅 {{ r.sub }}</span></a>{% endfor %}
+  {% if v.coming|length > 8 %}<a href="{{ url_for('console.calls_page') }}#schedule"><span class="muted small">and {{ v.coming|length - 8 }} more</span></a>{% endif %}
+</div>
+{% endif %}
+
 {% set y, m = v.yesterday, v.month %}
 <h2>Yesterday</h2>
 <div class="tiles">

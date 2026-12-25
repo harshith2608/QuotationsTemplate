@@ -144,7 +144,19 @@ ok('result: demo, booked at that time', result(1, outcome='demo_booked', demo_ti
 ok('the same report twice: noted once', result(1, outcome='demo_booked', demo_time=stamp(a)) == 'noted already' and len(sent) == n + 1 and len(booked()) == 1)
 x = note(1)
 ok('on the request: status, next day, what was said', x['status'] == 'demo_booked' and x['next_on'] == a.date() and 'Wants to see kitchens.' in x['note'] and 'Quotes now with: Excel' in x['note'] and x['by_user'] == 'AI call')
+with app.app_context():
+    ok('…in one note, its time first', len(console_team.followups([1])[1]) == 1 and x['note'].startswith(followups.when_text(a - ai_calls.IST) + '. Wants to see') and 'emo booked' not in x['note'])
 ok('Telegram and Sales calls say so', 'demo booked: Firm1' in sent[-1][0] and 'Firm1' in c.get('/calls').text)
+keep_at = a - ai_calls.IST
+far = datetime.utcnow() + timedelta(days=4)
+sql('UPDATE public.console_appointments SET at = :a', a=far)
+page, says = c.get('/calls').text, followups.when_text(far)
+ok('a demo days ahead: at the top of Sales calls, on their card, and on Today under Coming up', page.index('id="schedule"') < page.index('id="new-requests"')
+   and 'Firm1' in page[page.index('id="schedule"'):page.index('id="new-requests"')] and f'📅 {says}' in c.get('/requests?view=all').text
+   and all(w in c.get('/today').text for w in ('Coming up', f'📅 {says}')))
+sql('UPDATE public.console_appointments SET at = :a', a=datetime.utcnow() - timedelta(hours=3))
+ok('…a missed one says so', '📅 missed: ' in c.get('/requests?view=all').text and 'Coming up' not in c.get('/today').text)
+sql('UPDATE public.console_appointments SET at = :a', a=keep_at)
 def call(i):
     start(i)
     return len(asked)

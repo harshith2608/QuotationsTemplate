@@ -12,8 +12,9 @@
 {% set keep_args = {'show': view if view != 'to_call' else None, 'q': q or None, 'page': trials_page.n if trials_page.n > 1 else None,
                     'rp': requests_pg.n if requests_pg and requests_pg.n > 1 else None} %}
 <div style="margin:6px 0 10px">{% set open_answers = requests_due is not none and requests_due|length > 0 %}{% include "console/_call_answers.html" %}</div>
+{% include "console/_call_schedule.html" %}
 {% if requests_due is not none %}
-<h2 id="new-requests" style="margin-top:6px">New trial requests <span class="muted small">{{ requests_pg.total }}</span></h2>
+<h2 id="new-requests" style="margin-top:22px">New trial requests <span class="muted small">{{ requests_pg.total }}</span></h2>
 <p class="muted small">People who filled in the website's form and don't have a trial yet, the newest first: new ones,
   and those whose next call is today. Call them, note how it went, and set up their trial after the demo.
   {% if can('console.requests_page') %}<a href="{{ url_for('console.requests_page', view='all') }}">All requests →</a>{% endif %}</p>
@@ -26,8 +27,6 @@
 </div>
 {{ pager(requests_pg, keep_args) }}
 {% endif %}
-
-{% include "console/_call_schedule.html" %}
 
 <h2 id="trials" style="margin-top:22px">Trials</h2>
 <p class="muted small">Trials, to phone them one by one (running ones first, those that have ended after them): how far they got, their number and email, what to

@@ -2557,8 +2557,18 @@ def _with_followups(leads):
     from . import console_team
     notes = console_team.followups([l['id'] for l in leads])
     today = (datetime.utcnow() + timedelta(hours=5, minutes=30)).date()
+    from . import followups as schedule
+    demos = {}
+    try:
+        for a in schedule.appointments(days=60):           # (soonest first; a missed one gives way to one to come)
+            if demos.get(a['slug'], {'missed': True})['missed']:
+                demos[a['slug']] = a
+    except Exception:
+        db.session.rollback()
     for l in leads:
         l['notes'] = notes.get(l['id'], [])
+        a = demos.get(f"lead:{l['id']}")
+        l['demo'] = {'when': schedule.when_text(a['at']), 'missed': a['missed']} if a else None
         last = l['notes'][0] if l['notes'] else None
         l['status'] = last['status'] if last else 'new'
         l['next_on'] = last['next_on'] if last else None
