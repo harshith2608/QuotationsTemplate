@@ -51,6 +51,7 @@
           <li>Unlimited quotations, staff logins and customers</li>
           {% if level == '_ws' %}<li>Cabinet designer and cut list: parts, sheets per board, edge band, hardware, supplier order</li>{% endif %}
           {% if ai_on %}<li>{{ ai_allowance['ai' if ai else 'standard'] }} AI uses a month{{ ', more whenever you need them' if not ai else '' }}</li>{% endif %}
+          {% if chat %}<li>Assistant: ask it anything about your quotations, {{ chat.limits['ai' if ai else 'standard'] }} messages a month</li>{% endif %}
           <li>{{ when }}</li>
           {% if monthly %}<li>Autopay (optional): approve it once and it renews every month until you cancel</li>{% endif %}
         </ul>
@@ -84,6 +85,8 @@
         {{ ai_pool.words }} used{{ ' this month' if ai_pool.tier != 'trial' }}. A draft from a message, each photo of your
         site notes and each check before sending is one use{% if ai_pool.tier != 'trial' %}; your plan's uses are used
         first, and bought ones are kept until you use them{% endif %}.</div>
+      {% if chat and chat.pool %}<div class="small text-muted" id="assistantLeft">Assistant: {{ [chat.pool.used, chat.pool.allowance]|min }} of {{ chat.pool.allowance }}
+        messages used this month. After that, each AI use you've bought gives {{ chat.per_credit }} more messages.</div>{% endif %}
     </div>
     {% if ai_pool.can_buy %}
     <button type="button" class="btn btn-outline-primary fw-semibold" onclick="buyPlan('{{ addon }}', this)">

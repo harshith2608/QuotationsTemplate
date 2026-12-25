@@ -103,7 +103,7 @@ PERMS = [
     ('features', 'Other', 'Features and settings', 'Website sign-ups, AI, call hours, Telegram alerts and other switches',
      {'console.features_page', 'console.telegram_alerts', 'console.ai_import_switch', 'console.material_list_switch',
       'console.call_hours', 'console.call_blocks', 'console.business_kinds', 'console.self_serve_switch',
-      'console.ai_helper_switch'}),
+      'console.ai_helper_switch', 'console.assistant_switch'}),
 ]
 PERM_KEYS = [p[0] for p in PERMS]
 DEFAULT_PERMS = ('requests', 'requests_trial', 'customers_see')

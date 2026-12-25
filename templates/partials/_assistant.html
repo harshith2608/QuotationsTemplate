@@ -1,0 +1,107 @@
+{# The assistant (app/assistant.py): a chat on every page, for paying customers. The chat stays in this browser tab. #}
+<button type="button" class="ki-ask-open d-print-none" id="askOpen" aria-expanded="false" aria-controls="askPanel">
+  <i class="bi bi-stars"></i><span>Ask</span></button>
+<section class="ki-ask d-print-none" id="askPanel" role="dialog" aria-label="Assistant" hidden>
+  <header>
+    <strong><i class="bi bi-stars me-1"></i>Assistant</strong>
+    <button type="button" class="btn btn-sm btn-link ms-auto" id="askNew">New chat</button>
+    <button type="button" class="btn-close" id="askClose" aria-label="Close"></button>
+  </header>
+  <div class="ki-ask-log" id="askLog" aria-live="polite"></div>
+  <form id="askForm">
+    <textarea id="askText" rows="1" maxlength="1000" class="form-control" placeholder="Ask a question…" aria-label="Your question"></textarea>
+    <button type="submit" class="btn btn-primary ki-btn-primary" id="askSend" aria-label="Send"><i class="bi bi-send"></i></button>
+  </form>
+  <div class="ki-ask-foot" id="askFoot">It can look things up, not change them. It can be wrong: check amounts.</div>
+</section>
+<script>
+(() => {
+  const KEY = 'qr-ask-{{ current_user.id }}', $ = id => document.getElementById(id);
+  const open = $('askOpen'), panel = $('askPanel'), log = $('askLog'), box = $('askText'), send = $('askSend');
+  let chat = [], busy = false;
+  try { chat = JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch (e) { chat = []; }
+  if (!Array.isArray(chat)) chat = [];
+  const keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify(chat.slice(-30))); } catch (e) {} };
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // Bold, lists and links to this app's own pages only; everything else is shown as plain text
+  const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[([^\]]+)\]\((\/(?![\/\\])[^\s)]*)\)/g, '<a href="$2">$1</a>');
+  function html(text) {
+    let out = '', list = '';
+    const end = () => { if (list) { out += `</${list}>`; list = ''; } };
+    for (const raw of text.split('\n')) {
+      const line = raw.trim(), num = line.match(/^(\d+)[.)]\s+(.*)/), dot = line.match(/^[-*•]\s+(.*)/);
+      const kind = num ? 'ol' : dot ? 'ul' : '';
+      if (!line) continue;
+      if (kind !== list) { end(); if (kind) { out += kind === 'ol' ? `<ol start="${num[1]}">` : '<ul>'; list = kind; } }
+      out += kind ? `<li>${inline(num ? num[2] : dot[1])}</li>` : `<p>${inline(line.replace(/^#+\s*/, ''))}</p>`;
+    }
+    end();
+    return out;
+  }
+  function bubble(role, inner) {
+    const el = document.createElement('div');
+    el.className = 'ki-ask-msg ' + role; el.innerHTML = inner;
+    log.appendChild(el); log.scrollTop = log.scrollHeight;
+    return el;
+  }
+  function draw() {
+    log.innerHTML = '';
+    if (!chat.length) {
+      bubble('assistant', '<p>Ask me how to do something, or about your quotations and rates.</p>');
+      const tips = document.createElement('div'); tips.className = 'ki-ask-tips';
+      for (const t of {{ (['Explain this quotation\'s total', 'How do I send it on WhatsApp?', 'Which quotations did I make this week?']
+                          if request.view_args and request.view_args.get('project_id') else
+                          ['Which quotations did I make this week?', 'How do I give a discount?', 'What are my rates?'])|tojson }}) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = t;
+        b.onclick = () => ask(t); tips.appendChild(b);
+      }
+      log.appendChild(tips);
+    }
+    for (const m of chat) bubble(m.role, m.role === 'user' ? `<p>${esc(m.text)}</p>` : html(m.text));
+  }
+  function show(on) {
+    panel.hidden = !on; open.hidden = on; open.setAttribute('aria-expanded', on);
+    if (on) { draw(); if (matchMedia('(min-width: 768px)').matches) box.focus(); } else open.focus();
+    try { sessionStorage.setItem(KEY + '-open', on ? '1' : ''); } catch (e) {}
+  }
+  async function ask(text) {
+    text = text.trim();
+    if (busy || text.length < 2) return;
+    busy = true; send.disabled = true; box.value = ''; grow();
+    if (!chat.length) log.innerHTML = '';
+    const mine = bubble('user', `<p>${esc(text)}</p>`);
+    const wait = bubble('assistant', '<p class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Looking…</p>');
+    try {
+      const r = await fetch({{ url_for('assistant.ask')|tojson }}, {method: 'POST',
+        headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRFToken': {{ csrf_token()|tojson }}},
+        body: JSON.stringify({q: text, history: chat.slice(-8), path: location.pathname, title: document.title})});
+      const d = await r.json();
+      if (d.answer) {
+        chat.push({role: 'user', text}, {role: 'assistant', text: d.answer}); keep();
+        wait.innerHTML = html(d.answer);
+        if (d.left <= 10) $('askFoot').textContent = `${d.left} message${d.left === 1 ? '' : 's'} left.`;
+      } else {
+        wait.innerHTML = `<p class="text-danger">${esc(d.error || 'That didn\'t work. Refresh the page and try again.')}</p>`
+          + (d.buy ? `<a class="btn btn-sm btn-primary ki-btn-primary" href="${esc(d.buy)}">Get more</a>` : '');
+        box.value = text;
+      }
+    } catch (e) {
+      wait.innerHTML = '<p class="text-danger">No answer came back. Check your internet, or refresh the page and try again.</p>';
+      box.value = text;
+    }
+    busy = false; send.disabled = false; grow();
+    log.scrollTop = mine.offsetTop - log.offsetTop - 8;      // the question on top, the answer below it
+  }
+  const grow = () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight + 2, 120) + 'px'; };
+  open.onclick = () => show(true);
+  $('askClose').onclick = () => show(false);
+  $('askNew').onclick = () => { if (!busy) { chat = []; keep(); draw(); box.focus(); } };
+  $('askForm').onsubmit = e => { e.preventDefault(); ask(box.value); };
+  box.addEventListener('input', grow);
+  box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(box.value); } });
+  panel.addEventListener('keydown', e => { if (e.key === 'Escape') show(false); });
+  let was = ''; try { was = sessionStorage.getItem(KEY + '-open'); } catch (e) {}
+  if (was && matchMedia('(min-width: 768px)').matches) show(true);      // stays open from page to page on a computer
+})();
+</script>

@@ -776,6 +776,19 @@ Change the numbers with `AI_USES_TRIAL`, `AI_USES_MONTH`, `AI_USES_MONTH_AI` and
 `AI_ADDON_PRICE` (trials project). The website shows the plans with AI only once `AI_PLANS=1` is set on the
 **website** project: set it when you turn the AI helpers on, so nobody buys AI they can't use yet.
 
+### Assistant (AI chat, paying customers only)
+
+An **Ask** button on every page: how to do something (from the Help manual), and questions about their own quotations
+and rates. It only looks things up. Staff get only the quotations and rates they're allowed to see; customers' phone
+numbers, emails and addresses are never sent to the AI; the chat isn't stored. Never on a free trial, the public demo
+or a plan that has ended.
+
+- **On / off:** console → **Features** → **Assistant** → Turn on. Off until then. Same `ANTHROPIC_API_KEY`.
+- **Limits:** 30 messages a month, 150 on a plan with AI; change them on the same card. Then bought AI uses are used:
+  each is 3 more messages, so 40 for ₹99 is 120 messages.
+- Own-app customers: `ASSISTANT=1`, `ASSISTANT_MONTH`, `ASSISTANT_MONTH_AI`.
+- Calls are in the recent imports (kind assistant) with their tokens, without what was asked.
+
 ### Material list
 
 Each quotation gets a **Material list** button: everything to buy for the job, with wastage, by group (Wood, Hardware,

@@ -151,6 +151,8 @@ def create_app(config_name='default'):
     app.register_blueprint(welcome_bp)
     from .help_bp import help_bp
     app.register_blueprint(help_bp)
+    from .assistant_bp import assistant_bp
+    app.register_blueprint(assistant_bp)
     from .referrals_bp import referrals_bp
     app.register_blueprint(referrals_bp)
     from .workshop_bp import workshop_bp
@@ -296,7 +298,7 @@ def create_app(config_name='default'):
         return {'biz': business.profile(), 'help_card': help_card, 'call_url': call_url(), 'demo_guide': demo_guide, 'ai_import_on': ai_import_on, 'material_list_on': material_list_on, 'workshop_on': workshop_on, 'cost_sheet_on': cost_sheet_on, 'now': datetime.utcnow(), 'unread_notifications_count': unread_count, 'units': units,
                 'setup_banner': setup_banner, 'welcome_bar': welcome_bar,
                 'companies_on': _companies_on(current_user), 'no_rates': g.get('no_rates', False), 'hide_unit_rates': _hide_unit_rates(), 'nos_on_rate': __import__('app.boq', fromlist=['nos_on_rate']).nos_on_rate(), 'brand': get_brand(), 'app_brand': g.get('app_brand') or get_brand(), 'catalog': catalog, 'demo_mode': demo_enabled(),
-                'marketing_mode': marketing_enabled(), 'refer_on': _refer_on(current_user), **_plan_context(current_user)}
+                'marketing_mode': marketing_enabled(), 'refer_on': _refer_on(current_user), 'assistant_on': _assistant_on(current_user), **_plan_context(current_user)}
 
     def _refer_on(user):
         """Admin → Partner program: the shared app, switched on in the console (admins)."""
@@ -305,6 +307,17 @@ def create_app(config_name='default'):
         try:
             from . import referrals
             return referrals.available()
+        except Exception:
+            return False
+
+    def _assistant_on(user):
+        """The assistant's chat on the page: signed in, a paying customer, switched on (not on a customer's link)."""
+        from flask import request
+        if not getattr(user, 'is_authenticated', False) or request.blueprint == 'share':
+            return False
+        try:
+            from . import assistant
+            return assistant.available()
         except Exception:
             return False
 
