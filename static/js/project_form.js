@@ -1051,36 +1051,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const rk = addRoom(rd.name);
       if (rd.description) renderRoomDescriptions(rk, rd.description.split('\n'));
       (rd.items || []).forEach(id => {
-        _loadItem(rk, id);
+        loadLine(rk, id);
         if (id.pending || id.check) aiSteps.note(rk, 'item_' + itemCounter, id.pending ? 'size' : id.check, id.name);
-        if (id.image_id) setPhoto(rk, 'item_' + itemCounter, id.image_id);     // the row just added
-        if (id.design) setDesign(rk, 'item_' + itemCounter, id.design);
-        if (id.depth) setDepth(rk, 'item_' + itemCounter, id.depth);
-        if (id.cost !== undefined && id.cost !== null) setCost('item_' + itemCounter, id.cost);
       });
     });
-  }
-  function _loadItem(rk, id) {
-        if (id.type === 'boq') { _insertBoqRow(rk, id.name, id.quantity, id.unit, id.tbc ? '' : id.unit_price, id.description,
-                                               false, id.length, id.width, id.count, !!id.pending, !!id.tbc, id.finish || ''); return; }
-        if (id.type === 'fixed') {
-          const fk = _insertFixedRow(rk, id.name, id.quantity, id.unit_price, id.description);
-          if (id.pending) markPending(rk, fk, true);
-          return;
-        }
-        if (id.pending && !id.length) {        // from a starting quotation: no size yet
-          const mk = _insertItemRow(rk, id.name, '', '', '', '', id.wood_type, id.work_type, id.plywood || '', 1, id.description || '');
-          markPending(rk, mk, true);
-          return;
-        }
-        if (!id.length && id.area > 0) {      // an area typed directly, no size
-          const ak = _insertItemRow(rk, id.name, '', '', '', '', id.wood_type, id.work_type, id.plywood || '', 1, id.description || '');
-          setTypedArea(rk, ak, id.area);
-          return;
-        }
-        const lFtIn = decimalToFtIn(id.length);
-        const wFtIn = decimalToFtIn(id.width);
-        addItem(rk, id.name, lFtIn.ft, lFtIn.inch, wFtIn.ft, wFtIn.inch, id.wood_type, id.work_type, id.plywood || '', id.count || 1, id.description || '');
   }
 
   updateNoRoomsHint();
@@ -1106,6 +1080,96 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 });
+
+// A saved, drafted or changed line put into a room as its last row, with its photo, design, depth and cost
+function loadLine(rk, id) {
+  _loadItem(rk, id);
+  const ik = 'item_' + itemCounter;                          // the row just added
+  if (id.image_id) setPhoto(rk, ik, id.image_id);
+  if (id.design) setDesign(rk, ik, id.design);
+  if (id.depth) setDepth(rk, ik, id.depth);
+  if (id.cost !== undefined && id.cost !== null) setCost(ik, id.cost);
+}
+function _loadItem(rk, id) {
+        if (id.type === 'boq') { _insertBoqRow(rk, id.name, id.quantity, id.unit, id.tbc ? '' : id.unit_price, id.description,
+                                               !!id.save_default, id.length, id.width, id.count, !!id.pending, !!id.tbc, id.finish || ''); return; }
+        if (id.type === 'fixed') {
+          const fk = _insertFixedRow(rk, id.name, id.quantity, id.unit_price, id.description);
+          if (id.pending) markPending(rk, fk, true);
+          return;
+        }
+        if (id.pending && !id.length) {        // from a starting quotation: no size yet
+          const mk = _insertItemRow(rk, id.name, ...(id.half || ['', '', '', '']), id.wood_type, id.work_type, id.plywood || '', 1, id.description || '');
+          markPending(rk, mk, true);
+          return;
+        }
+        if (!id.length && id.area > 0) {      // an area typed directly, no size
+          const ak = _insertItemRow(rk, id.name, '', '', '', '', id.wood_type, id.work_type, id.plywood || '', 1, id.description || '');
+          setTypedArea(rk, ak, id.area);
+          return;
+        }
+        const lFtIn = decimalToFtIn(id.length);
+        const wFtIn = decimalToFtIn(id.width);
+        addItem(rk, id.name, lFtIn.ft, lFtIn.inch, wFtIn.ft, wFtIn.inch, id.wood_type, id.work_type, id.plywood || '', id.count || 1, id.description || '');
+}
+
+// ─── The assistant's chat: what's on this form now, and the changes it was asked for put in ─────────────────────────
+// (app/assistant_make.py change_form). Rooms and lines carry their key (k), so only what changed is touched.
+const FORM_CUSTOMER = ['customer_name', 'mobile', 'email', 'address'];
+window.quoteForm = {
+  state() {
+    const val = id => document.getElementById(id)?.value || '';
+    return {
+      action: document.getElementById('projectForm')?.getAttribute('action') || '',
+      customer: Object.fromEntries(FORM_CUSTOMER.filter(id => document.getElementById(id)).map(id => [id, val(id)])),
+      discount: { type: val('discount_type_select') || 'none', value: parseFloat(val('discount_value_input')) || 0 },
+      rooms: Object.entries(rooms).map(([rk, room]) => ({
+        k: rk, name: document.getElementById('room_name_' + rk)?.value.trim() || room.name || '',
+        items: Object.entries(room.items).filter(([, i]) => i.name).map(([ik, i]) => {
+          const full = _itemPayload(i), half = [i.lengthFt || '', i.lengthIn || '', i.widthFt || '', i.widthIn || ''];
+          return { type: 'measured', ...(full || _pendingPayload(i)), k: ik,
+                   ...(!full && (i.type || 'measured') === 'measured' && half.some(Boolean) ? { half } : {}) };
+        }),
+      })),
+    };
+  },
+  apply(change) {
+    const now = this.state();
+    if (change.rooms) {
+      const kept = new Set(change.rooms.map(r => r.k).filter(Boolean));
+      now.rooms.filter(r => r.items.length && !kept.has(r.k)).forEach(r => removeRoom(r.k));
+      change.rooms.forEach(r => {
+        const was = now.rooms.find(x => x.k === r.k), rk = was ? r.k : addRoom(r.name);
+        if (was && r.name !== was.name) {
+          document.getElementById('room_name_' + rk).value = r.name;
+          onRoomNameChange(rk, r.name);
+        }
+        const old = Object.fromEntries((was ? was.items : []).map(i => [i.k, i]));
+        const same = r.items.every(i => !i.k || JSON.stringify(i) === JSON.stringify(old[i.k]));
+        const stay = new Set(same ? r.items.map(i => i.k).filter(Boolean) : []);
+        const extra = {};                                      // what the chat isn't sent stays with its line
+        Object.keys(old).forEach(ik => {
+          extra[ik] = { image_id: itemPhotos[ik], design: itemDesigns[ik], depth: itemDepths[ik], cost: itemCosts[ik] };
+          if (!stay.has(ik)) removeItem(rk, ik);
+        });
+        r.items.filter(i => !stay.has(i.k)).forEach(i => loadLine(rk, { ...i, ...(extra[i.k] || {}) }));
+      });
+      updateNoRoomsHint();
+      document.querySelectorAll('.ki-item-desc').forEach(autoGrow);
+    }
+    Object.entries(change.customer || {}).forEach(([id, v]) => {
+      const el = document.getElementById(id);
+      if (el) { el.value = v; el.classList.remove('is-invalid'); }
+    });
+    if (change.discount) {
+      document.getElementById('discount_type_select').value = change.discount[0];
+      document.getElementById('discount_value_input').value = change.discount[1] || '';
+    }
+    recalcAll();
+    onDiscountChange();
+    scheduleDraftSave();
+  },
+};
 
 // ─── Room Management ──────────────────────────────────────────────────────────
 function addRoom(presetName) {

@@ -65,7 +65,12 @@ How to answer:
   A template opens as it was saved; anything different is changed on the form. "Like" an earlier
   quotation: read it first, then use its rooms, items and sizes. Say what is still missing, and don't work out its
   total. Don't give the steps for making one by hand unless they ask how.
-- Changing a saved quotation: you can prepare it. Read the quotation, then use change_quotation with everything they
+- When on_screen says a quotation form is open: what they tell you to fill in, add, change or remove there (the
+  customer's name, a line, a size, the discount) is for that form. Use change_open_form with its room and line numbers.
+  It's filled in straight away; say in one sentence that it's on the form, not saved yet. A detail with no other words
+  ("Customer name - Ravi") means: fill it in. Never offer a template or a new quotation again while a form is open,
+  unless they ask for another one. They type extra charges and photos on the form themselves.
+- Changing a saved quotation, with no form open: you can prepare it. Read the quotation, then use change_quotation with everything they
   asked, using its room and line numbers. If it isn't clear which quotation or line they mean, ask. A size or material
   they didn't give for a new item can stay empty: prepare it anyway and say what to check. Furniture (a shoe rack, a
   wardrobe) needn't be in their rates: it's a measured item, priced by its material. They open it with the button, check it and save.
@@ -126,7 +131,7 @@ TOOLS = [
                    'the one they chose, or the ones that fit the job. Empty: all of them.'},
          'customer_name': {'type': 'string', 'description': 'If they gave it'},
          'customer_mobile': {'type': 'string', 'description': 'If they gave it'}}}},
-    assistant_make.QUOTATION_TOOL, assistant_make.RATES_TOOL, assistant_make.READ_SETTINGS_TOOL, assistant_make.SETTINGS_TOOL,
+    assistant_make.FORM_TOOL, assistant_make.QUOTATION_TOOL, assistant_make.RATES_TOOL, assistant_make.READ_SETTINGS_TOOL, assistant_make.SETTINGS_TOOL,
 ]
 
 
@@ -433,6 +438,7 @@ RUN = {'find_quotations': _find_quotations, 'read_quotation': _read_quotation, '
 
 
 PREPARE = {'prepare_quotation': _prepare_quotation, 'offer_templates': _offer_templates,
+           'change_open_form': assistant_make.change_form,
            'change_quotation': assistant_make.prepare_quotation_change, 'change_rates': assistant_make.prepare_rates,
            'change_settings': assistant_make.prepare_settings}
 
@@ -463,6 +469,11 @@ def _manual(user):
                        + '\n'.join(f'{i}. {s}' for i, s in enumerate(a['steps'], 1)) for a in manual.for_user(user))
 
 
+class _Made(dict):
+    """What an answer prepared; form: the quotation form open on their screen (assistant_make.open_form), or None."""
+    form = None
+
+
 def _screen(user, path, title):
     """What's on their screen, for the AI: the page, and the quotation it shows if they can see it."""
     from flask import current_app
@@ -479,8 +490,8 @@ def _screen(user, path, title):
         project = db.session.get(Project, pid)
         if project is not None and access.can_view(project, user):
             out.append(f'It shows quotation id {project.id}, customer {project.customer_name}. "This quotation" means '
-                       'that one.' + (' They are changing it: the tools give it as last saved, without changes not '
-                                      'saved yet.' if endpoint == 'projects.edit_project' else ''))
+                       'that one.' + (' They are changing it: the tools give it as last saved; the open form below '
+                                      'has what is on the screen.' if endpoint == 'projects.edit_project' else ''))
     return '\n'.join(out)
 
 
@@ -522,19 +533,22 @@ def limit_text(user):
             f'{PER_CREDIT} more messages.')
 
 
-def ask(user, question, history=None, path='', title=''):
+def ask(user, question, history=None, path='', title='', form=None):
     """(the assistant's answer to `question`, what it prepared to confirm: {'requirements', 'discount'}, {'templates',
-    'customer'}, 'edit' and/or 'apply' (app/assistant_make.py), or None). Raises ai_tools.AIProblem with a message for the person."""
+    'customer'}, 'form', 'edit' and/or 'apply' (app/assistant_make.py), or None). form: the quotation form open on their screen,
+    as the page sent it. Raises ai_tools.AIProblem with a message for the person."""
     import anthropic
     if pool()['left'] <= 0:
         raise ai_tools.AIProblem(limit_text(user))
+    form = assistant_make.open_form(user, form)
     now = datetime.utcnow() + IST
     messages = _history(history) + [{'role': 'user', 'content':
-        f'<on_screen>\n{_screen(user, path, title)}\nToday: {now.strftime("%A %d %B %Y")}\n'
+        f'<on_screen>\n{_screen(user, path, title)}\n{assistant_make.form_text(form) if form else "No quotation form is open."}\nToday: {now.strftime("%A %d %B %Y")}\n'
         f'They are {"an admin" if user.is_admin else "an employee, not an admin"}.\n'
         f'Their quotation templates: {_template_names()}\n</on_screen>\n\n{question}'}]
     system = [{'type': 'text', 'text': PROMPT + _manual(user), 'cache_control': {'type': 'ephemeral'}}]
-    ends, spent, tools, made = time.monotonic() + DEADLINE, {'in': 0, 'out': 0}, 0, {}
+    ends, spent, tools, made = time.monotonic() + DEADLINE, {'in': 0, 'out': 0}, 0, _Made()
+    made.form = form
     client = anthropic.Anthropic(api_key=ai_import.api_key(), max_retries=1)
 
     def fail(note):

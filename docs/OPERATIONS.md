@@ -781,7 +781,8 @@ Change the numbers with `AI_USES_TRIAL`, `AI_USES_MONTH`, `AI_USES_MONTH_AI` and
 An **Ask** button on every page: how to do something (from the Help manual), and questions about their own quotations
 and rates. It also prepares a new quotation from what they type: a button opens the form filled in at their own rates
 (Draft from a message, even with that helper's switch off; one AI use), and they check and save. Asked for a quotation without the items, it offers their templates as buttons (no
-AI use). It prepares changes too: to a saved quotation (opens its edit form with them in, to save), and for admins to
+AI use). On an open quotation form it fills in what it's told (customer, lines,
+discount) straight on the form, unsaved. It prepares changes too: to a saved quotation (opens its edit form with them in, to save), and for admins to
 rates and some settings (terms, validity, number format, units, company phone, email, address, tagline) on a card with old
 and new values and an Apply button. Never users, who sees rates, payments, bank details, company name, GSTIN or logo. Staff get only the quotations and rates they're allowed to see; customers' phone
 numbers, emails and addresses are never sent to the AI; the chat isn't stored. Never on a free trial, the public demo

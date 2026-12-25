@@ -18,7 +18,8 @@ def ask():
     if len(question) < 2:
         return jsonify(error='Type your question first.'), 400
     try:
-        answer, made = assistant.ask(current_user, question, data.get('history'), data.get('path'), data.get('title'))
+        answer, made = assistant.ask(current_user, question, data.get('history'), data.get('path'), data.get('title'),
+                                     data.get('form'))
     except ai_tools.AIProblem as exc:
         left = assistant.pool()['left']
         return jsonify(error=str(exc), left=left, buy=_buy_url() if not left else ''), 429 if not left else 502
