@@ -70,7 +70,7 @@ PERMS = [
     ('customers_change', 'Customers', 'Change customers', 'Renew, renewal reminders, new password, unlock, switch features, price lists, check their app',
      {'console.customer_retry', 'console.customer_leftovers', 'console.customer_renew', 'console.customer_remind', 'console.customer_reset_password',
       'console.customer_email_message',
-      'console.customer_unlock', 'console.customer_costs', 'console.customer_companies', 'console.customer_company_unlock',
+      'console.customer_unlock', 'console.customer_costs', 'console.customer_assistant', 'console.customer_companies', 'console.customer_company_unlock',
       'console.customer_photos', 'console.customer_gst', 'console.customer_photo_pages', 'console.customer_approvals',
       'console.customer_pdf_choices', 'console.customer_rate_column', 'console.customer_presentation',
       'console.customer_boq', 'console.customer_price_list', 'console.customer_diagnose'}),

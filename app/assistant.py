@@ -1,8 +1,10 @@
 """The assistant: a chat on every page that answers questions about using QuoteRoom, the business's quotations and its
 rates (Claude Haiku, with tools that only READ). It never changes, sends or deletes anything.
 
-For paying customers only (never a trial, the public demo, or a plan that has ended). Off until switched on: the
-console's Features → Assistant for the shared app; ASSISTANT=1 for a business on its own app.
+For paying customers only (never a trial, the public demo, or a plan that has ended). Off until switched on: for
+everyone (the console's Features → Assistant; ASSISTANT=1 for a business on its own app), or for one customer on their
+page in the console (AppSetting CUSTOMER_KEY). Turning it on in Features turns it on for every customer, also ones
+turned off before; one turned off after that stays off.
 
 What it can see is what the person asking can see: quotations they have access to; rates and line amounts only if
 they may see rates (app/rate_access.py); payments only for admins. Customers' phone numbers, emails and addresses,
@@ -21,6 +23,8 @@ from datetime import datetime, timedelta
 from . import ai_import, ai_tools, db
 
 SWITCH_KEY, ENV = 'assistant', 'ASSISTANT'
+ON_AT_KEY = 'assistant_on_at'                          # when Features last turned it on for everyone
+CUSTOMER_KEY = 'feature_assistant'                     # AppSetting, one customer: '1' on, 'off <when>', '' as Features
 LIMITS_KEY = 'assistant_limits'                        # the console's: {"standard": 30, "ai": 150}
 LIMITS = {'standard': 30, 'ai': 150}                   # messages a month
 LIMITS_ENV = {'standard': 'ASSISTANT_MONTH', 'ai': 'ASSISTANT_MONTH_AI'}
@@ -83,11 +87,57 @@ TOOLS = [
 
 # ── On / off, limits ─────────────────────────────────────────────────────────
 
+def _decide(everyone, on_at, own):
+    """On for a customer? everyone: Features' switch, on_at: when it was turned on, own: the customer's own setting."""
+    own = own or ''
+    if own.startswith('off '):
+        return bool(everyone) and own[4:] < (on_at or '')      # (turned on for everyone after that)
+    return own == '1' or bool(everyone)
+
+
+def switched_on():
+    """Switched on for this business: for everyone, or for this customer (console → the customer's page)."""
+    from . import platform_switch, tenancy
+    from .models import AppSetting
+    own = AppSetting.get(CUSTOMER_KEY, '') or ''
+    on_at = platform_switch.value(ON_AT_KEY) if own.startswith('off ') and tenancy.tenant_mode() else ''
+    return _decide(platform_switch.is_on(SWITCH_KEY, ENV), on_at, own)
+
+
+def set_everyone(on):
+    """The console's Features switch."""
+    from . import platform_switch
+    if on:
+        platform_switch.set_value(ON_AT_KEY, datetime.utcnow().isoformat())
+    platform_switch.set_switch(SWITCH_KEY, on)
+
+
+def everyone():
+    """The console's own reading of Features' switch: (on, when it was turned on)."""
+    from . import platform_switch
+    return platform_switch.console_value(SWITCH_KEY), platform_switch.console_value(ON_AT_KEY, raw=True) or ''
+
+
+def customer_status(everyone_now):
+    """In a customer's database: {'on', 'everyone', 'paying'}. everyone_now: everyone(), or (False, '') for a
+    customer on their own app, where Features' switch doesn't reach."""
+    from . import profiles
+    from .models import AppSetting
+    return {'on': _decide(*everyone_now, AppSetting.get(CUSTOMER_KEY, '')), 'everyone': bool(everyone_now[0]),
+            'paying': profiles.paying()}
+
+
+def set_customer(on, everyone_now):
+    """In a customer's database: on or off for them. On while it's on for everyone: they just follow Features again."""
+    from .models import AppSetting
+    AppSetting.set(CUSTOMER_KEY, ('' if everyone_now[0] else '1') if on else f'off {datetime.utcnow().isoformat()}')
+
+
 def available():
     """Shown and usable here: a paying customer, switched on, with the AI key."""
-    from . import plan, platform_switch
+    from . import plan
     from .demo import demo_enabled
-    if demo_enabled() or not ai_import.api_key() or not platform_switch.is_on(SWITCH_KEY, ENV):
+    if demo_enabled() or not ai_import.api_key() or not switched_on():
         return False
     status = plan.load_status()
     return not status.is_trial and not status.read_only

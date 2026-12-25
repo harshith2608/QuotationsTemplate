@@ -783,7 +783,10 @@ and rates. It only looks things up. Staff get only the quotations and rates they
 numbers, emails and addresses are never sent to the AI; the chat isn't stored. Never on a free trial, the public demo
 or a plan that has ended.
 
-- **On / off:** console → **Features** → **Assistant** → Turn on. Off until then. Same `ANTHROPIC_API_KEY`.
+- **On / off for everyone:** console → **Features** → **Assistant** → Turn on. Off until then. Same `ANTHROPIC_API_KEY`.
+- **For one customer:** the customer's page → **Assistant (AI chat)**. Use it to try it with one customer while Features
+  is off (they keep it when Features is turned off), or to turn it off for one while it's on for everyone. Turning it on
+  in Features again turns it on for all, including those.
 - **Limits:** 30 messages a month, 150 on a plan with AI; change them on the same card. Then bought AI uses are used:
   each is 3 more messages, so 40 for ₹99 is 120 messages.
 - Own-app customers: `ASSISTANT=1`, `ASSISTANT_MONTH`, `ASSISTANT_MONTH_AI`.

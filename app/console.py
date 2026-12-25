@@ -1641,9 +1641,10 @@ def assistant_switch():
     from . import assistant, platform_switch
     if 'on' in request.form:
         on = request.form['on'] == '1'
-        platform_switch.set_switch(assistant.SWITCH_KEY, on)
+        assistant.set_everyone(on)
         audit('assistant', None, 'on' if on else 'off')
-        flash('The assistant is ' + ('on' if on else 'off') + ' for every paying customer (within a minute).', 'ok')
+        flash('The assistant is on for every paying customer (within a minute).' if on else
+              'The assistant is off (within a minute), except for customers you turned on yourself on their page.', 'ok')
     else:
         limits = assistant.clean_limits(request.form)
         platform_switch.set_value(assistant.LIMITS_KEY, json.dumps(limits))
@@ -3366,6 +3367,21 @@ def customer_cost_sheet(slug):
     else:
         audit('customer_cost_sheet', slug, 'on' if on else 'off')
         flash(f'"Your cost from materials" is now {"on" if on else "off"} for "{slug}".', 'ok')
+    return redirect(url_for('console.customer_detail', slug=slug) + '#features')
+
+
+@console_bp.route('/customers/<slug>/assistant', methods=['POST'])
+@login_required
+def customer_assistant(slug):
+    _customer_or_404(slug)
+    on = request.form.get('on') == '1'
+    try:
+        _customers().set_assistant(slug, on)
+    except Exception as exc:
+        flash(str(exc), 'error')
+    else:
+        audit('customer_assistant', slug, 'on' if on else 'off')
+        flash(f'The assistant is now {"on" if on else "off"} for "{slug}".', 'ok')
     return redirect(url_for('console.customer_detail', slug=slug) + '#features')
 
 

@@ -68,12 +68,13 @@
       <strong>{{ 'On' if helper.on else 'Off' }}</strong> for every paying customer in the shared app (never on a free
       trial). When on, every page has an <em>Ask</em> button: a chat that answers how to use QuoteRoom, and questions
       about their own quotations and rates. It only looks things up; it can't change anything. Staff see only what
-      they're allowed to. What they ask isn't kept. A business on its own app:
+      they're allowed to. What they ask isn't kept. For one customer only: the same switch is on their page under Customers.
+      Turning it on here turns it on for all of them, and you can then turn it off for one. A business on its own app:
       <span class="mono">ASSISTANT=1</span>, with <span class="mono">ASSISTANT_MONTH</span> and
       <span class="mono">ASSISTANT_MONTH_AI</span> for the limits.
     </div>
     <form method="post" action="{{ url_for('console.assistant_switch') }}"
-          data-confirm="{{ 'Turn the assistant off for every paying customer?' if helper.on else 'Turn the assistant on for every paying customer?' }}">
+          data-confirm="{{ 'Turn the assistant off? Customers you turned on yourself on their page keep it.' if helper.on else 'Turn the assistant on for every paying customer?' }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="on" value="{{ '0' if helper.on else '1' }}">
       <button class="btn btn-sm" type="submit">{{ 'Turn off' if helper.on else 'Turn on' }}</button></form>

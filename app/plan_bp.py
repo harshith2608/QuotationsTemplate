@@ -17,8 +17,8 @@ def _guard():
 
 def _assistant():
     """For the plans shown and the AI uses card: the assistant's messages a month (None: it's switched off)."""
-    from . import ai_import, assistant, platform_switch
-    if not ai_import.api_key() or not platform_switch.is_on(assistant.SWITCH_KEY, assistant.ENV):
+    from . import ai_import, assistant
+    if not ai_import.api_key() or not assistant.switched_on():
         return None
     return {'limits': assistant.limits(), 'per_credit': assistant.PER_CREDIT,
             'pool': assistant.pool() if assistant.available() else None}

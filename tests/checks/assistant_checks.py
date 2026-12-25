@@ -104,6 +104,21 @@ ask(staff, 'this one', use('read_quotation', id=pid), say('Ok.'), path=f'/projec
 txt = calls[-1]['messages'][-1]['content'][0]['content']
 ok('given access: the total, but not rates or line amounts', total in txt and ' at ₹' not in txt and ' = ₹' not in txt and 'hidden' in txt and 'Payments' not in txt)
 
+# One customer's own switch
+def own(on, everyone=(False, '')):
+    with app.app_context():
+        A.set_customer(on, everyone); db.session.commit()
+        return A.customer_status(everyone)
+os.environ['ASSISTANT'] = '0'
+none, one = button(), own(True)
+ok('off for everyone, on for this customer: they have it', not none and one['on'] and one['paying'] and button())
+ok('…turned off again', not own(False)['on'] and not button())
+os.environ['ASSISTANT'] = '1'
+ok('on for everyone, off for this customer: they don\'t', not own(False, (True, '2020-01-01'))['on'] and not button())
+ok('…turned on again: as everyone', own(True, (True, '2020-01-01'))['on'] and button())
+ok('turned on for everyone later: on for one turned off before; off for one turned off after', A._decide(True, '2026-12-26', 'off 2026-12-25')
+   and not A._decide(True, '2026-12-25', 'off 2026-12-26') and not A._decide(False, '2026-12-26', 'off 2026-12-25') and A._decide(False, '', '1'))
+
 # What goes wrong
 def left():
     with app.test_request_context():
