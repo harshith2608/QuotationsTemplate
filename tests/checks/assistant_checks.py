@@ -81,17 +81,130 @@ d = r.get_json()
 first, last = calls[0]['messages'], calls[-1]['messages']
 found, read = last[-3]['content'][0]['content'], last[-1]['content'][0]['content']
 ok('it looks things up and answers', d['answer'] == f'It is {total}.' and len(calls) == 3 and d['left'] == A.LIMITS['standard'] - 1)
-ok('…the search and the quotation have its total and link', total in found and f'/projects/{pid}' in found and total in read and 'Room: ' in read)
+ok('…the search and the quotation have its total and link', total in found and f'/projects/{pid}' in found and total in read and 'Room 1: ' in read)
 ok('…rates and line amounts for an admin', ' at ₹' in read and ' = ₹' in read)
 ok('…never the customer\'s phone, email or address', all(x not in json.dumps([found, read, first], default=str) for x in (mobile, 'secret@example.com', 'Secret Street')))
 ok('…it knows the quotation on the screen', f'quotation id {pid}' in first[-1]['content'] and first[-1]['content'].endswith('What is the total?'))
 ok('…earlier messages go along, alternating, from the person\'s first', [m['role'] for m in first] == ['user', 'assistant', 'user'] and first[0]['content'] == 'hi')
 ok('…the manual is cached; its own turns go back unchanged', calls[0]['system'][0]['cache_control'] and 'Give a discount' in calls[0]['system'][0]['text']
    and last[-2]['content'][0].type == 'thinking')
-ok('…only looking up is possible', {t['name'] for t in A.TOOLS} == {'find_quotations', 'read_quotation', 'find_rates'} == set(A.RUN))
+ok('…every tool looks up or prepares', {t['name'] for t in A.TOOLS} == set(A.RUN) | set(A.PREPARE) and set(A.RUN) == {'find_quotations', 'read_quotation', 'find_rates', 'read_settings'} and d['made'] is None)
 
 r = ask(admin, 'rates?', use('find_rates'), say('Here.'))
 ok('its rates, for an admin', '₹' in calls[-1]['messages'][-1]['content'][0]['content'])
+
+# A new quotation: a button that opens the form filled in; nothing is saved
+def count():
+    with app.app_context():
+        return Project.query.count()
+n0, notes = count(), 'Mr Rao. Master bedroom: wardrobe 7 x 8 ft in laminate'
+d = ask(admin, 'Make a quotation', use('prepare_quotation', requirements=notes, discount_percent=5), say('Tap the button.')).get_json()
+ok('it prepares a quotation: what to quote goes to the button, nothing is saved', d['made'] == {'requirements': notes, 'discount': 5} and count() == n0)
+real, got = ai_tools._ask, []
+def fake_draft(feature, prompt, schema, max_tokens, n=1):
+    got.append(prompt); ai_tools._count(feature, n)
+    return schema(job_title='Bedroom', questions=[], customer_name='Mr Rao', rooms=[{'name': 'Master Bedroom', 'items': [
+        {'kind': 'measured', 'name': 'Wardrobe', 'length_ft': 7, 'width_ft': 8, 'material': 'Laminates', 'work_type': 'Box Work'}]}]), {'in': 1, 'out': 1}
+ai_tools._ask = fake_draft
+page = admin.post('/projects/draft', data={'message': d['made']['requirements'], 'discount': '5'}).text
+ai_tools._ask = real
+ok('…the button opens the new quotation form filled in, with the discount, though Draft from a message is off', notes in got[0]
+   and 'aiDraftNotes' in page and 'Mr Rao' in page and 'Wardrobe' in page and count() == n0 and not ai_tools.FEATURES['draft']['env'] in os.environ
+   and __import__('re').search(r'name="discount_value"[^>]*value="5(\.0)?"', page))
+ok('…too little to quote: no button', ask(admin, 'Make a quotation', use('prepare_quotation', requirements='a'), say('Which rooms?')).get_json()['made'] is None)
+os.environ['AI_USES_MONTH'] = '0'
+ok('…no AI uses left: no button', ask(admin, 'Make a quotation', use('prepare_quotation', requirements=notes), say('None left.')).get_json()['made'] is None
+   and 'AI uses' in calls[-1]['messages'][-1]['content'][0]['content'])
+os.environ.pop('AI_USES_MONTH'); setting(ai_tools.USAGE_KEY, '{}')
+
+# …or from one of their templates: a button for each
+none = ask(admin, 'Make a quotation', use('offer_templates'), say('Which rooms?'))
+ok('no templates: none offered', none.get_json()['made'] is None and 'templates: none' in calls[0]['messages'][-1]['content'])
+from app import quote_templates as QT
+with app.test_request_context():
+    room = lambda n: [{'name': n, 'items': [{'type': 'measured', 'name': 'Wardrobe', 'wood_type': 'Laminates', 'work_type': 'Box Work', 'count': 1, 'length': 7, 'width': 8}]}]
+    QT.put('2 BHK basic', room('Template Room')); QT.put('Kitchen only', room('Other Room')); db.session.commit()
+q = ask(admin, 'Make a quotation for Mr Rao', use('offer_templates', customer_name='Mr Rao', customer_mobile='98765 43210'), say('Start from one?')).get_json()['made']
+ok('its templates are offered, with the customer they gave', {t['name'] for t in q['templates']} == {'2 BHK basic', 'Kitchen only'}
+   and q['customer'] == {'name': 'Mr Rao', 'mobile': '98765 43210'} and '2 BHK basic' in calls[0]['messages'][-1]['content'])
+q1 = ask(admin, 'the 2 bhk one', use('offer_templates', names=['2 bhk basic']), say('Here.')).get_json()['made']
+ok('…only the one they chose', [t['name'] for t in q1['templates']] == ['2 BHK basic'])
+page = admin.post('/assistant/template', data={'template': q1['templates'][0]['id'], 'name': 'Mr Rao', 'mobile': '98765 43210'}).text
+ok('…its button opens the form with the template and the customer, nothing saved', 'Template Room' in page and 'value="Mr Rao"' in page and 'value="9876543210"' in page and count() == n0)
+ok('…a deleted template: back to a new quotation', admin.post('/assistant/template', data={'template': 'gone'}).status_code == 302)
+
+# Changing a saved quotation: a button that opens its edit form with the changes in it; nothing is saved
+from app import extra_charges
+from app.projects import _build_rooms_json
+def saved():
+    with app.test_request_context():
+        p_ = db.session.get(Project, pid)
+        return json.loads(_build_rooms_json(p_)), p_.discount_type, p_.customer_name
+with app.test_request_context():
+    extra_charges.save(pid, json.dumps([{'name': 'Delivery charges', 'amount': 2500}])); db.session.commit()
+rooms0 = saved()[0]
+i0 = next(n for n, i in enumerate(rooms0[0]['items']) if i['type'] == 'measured')
+form_rooms = lambda html: json.loads(__import__('html').unescape(__import__('re').search(r'id="existing-rooms-data"[^>]*>(.*?)</script>', html, __import__('re').S).group(1)))
+want = [{'do': 'change', 'room': 1, 'line': i0 + 1, 'length_ft': 9, 'width_ft': 7}, {'do': 'add', 'room': 1, 'kind': 'measured', 'name': 'Shoe Rack', 'length_ft': 3, 'width_ft': 4, 'material': 'Acrylic', 'work_type': 'Box Work'},
+        {'do': 'add', 'room_name': 'Balcony', 'kind': 'measured', 'name': 'Storage'}]
+m = ask(admin, 'change it', use('change_quotation', id=pid, changes=want, discount_percent=7, customer_name='New Name'), say('Tap it.')).get_json()['made']['edit']
+page = admin.post('/assistant/edit', data={'token': m['token']}).text
+now = form_rooms(page)
+ok('a saved quotation: the changes are listed, and its edit form opens with them', len(m['said']) == 5 and 'aiChanges' in page and 'value="New Name"' in page
+   and (now[0]['items'][i0]['length'], now[0]['items'][i0]['width'], now[0]['items'][i0]['area']) == (9, 7, 63 * (now[0]['items'][i0]['count'] or 1))
+   and now[0]['items'][-1]['name'] == 'Shoe Rack' and now[0]['items'][-1]['wood_type'] == 'Acrylic' and now[-1]['name'] == 'Balcony' and now[-1]['items'][0]['pending'])
+ok('…its other lines, discount and extra charges as they should be', [i for n, i in enumerate(now[0]['items'][:-1]) if n != i0] == [i for n, i in enumerate(rooms0[0]['items']) if n != i0]
+   and now[1:-1] == rooms0[1:] and 'Delivery charges' in page and __import__('re').search(r'name="discount_value"[^>]*value="7(\.0)?"', page) and f'action="/projects/{pid}/edit"' in page)
+ok('…nothing is saved yet', saved()[0] == rooms0 and saved()[2] == name)
+m2 = ask(admin, 'remove', use('change_quotation', id=pid, changes=[{'do': 'remove', 'room': 1, 'line': 1}, {'do': 'rename_room', 'room': 1, 'room_name': 'Guest Room'}]), say('Ok')).get_json()['made']['edit']
+now = form_rooms(admin.post('/assistant/edit', data={'token': m2['token']}).text)
+ok('…a line removed, a room renamed', now[0]['name'] == 'Guest Room' and now[0]['items'] == rooms0[0]['items'][1:])
+with app.app_context():
+    db.session.get(Project, pid).customer_name = 'Someone Else'; db.session.commit()
+r = admin.post('/assistant/edit', data={'token': m2['token']}, follow_redirects=True).text
+ok('…changed by someone since: not opened', 'has changed since' in r and 'aiChanges' not in r)
+with app.app_context():
+    db.session.get(Project, pid).customer_name = name; db.session.commit()
+bad = [ask(admin, 'x y', use('change_quotation', id=pid, **a), say('No')) for a in (
+    {'changes': [{'do': 'remove', 'room': 1, 'line': 99}]}, {'changes': [{'do': 'change', 'room': 1, 'line': i0 + 1, 'material': 'Unobtainium'}]}, {'changes': []},
+    {'changes': [{'do': 'change', 'room': 1, 'line': i0 + 1, 'rate': 5}]}, {'discount_percent': 200}, {'changes': [{'do': 'remove_room', 'room': n + 1} for n in range(len(rooms0))]})]
+ok('…a wrong line, material or discount is told to the AI, with no button', all(b.get_json()['made'] is None for b in bad))
+staff_try = ask(staff, 'x y', use('change_quotation', id=pid, discount_percent=5), say('No')).get_json()['made']
+ok('…not for an employee without access, nor with another person\'s button', staff_try is None and 'aiChanges' not in staff.post('/assistant/edit', data={'token': m2['token']}, follow_redirects=True).text)
+
+# Rates and settings: a card with old and new, changed only by Apply, by an admin
+from app import assistant_make as K, layout, units
+def rates_now():
+    with app.test_request_context():
+        return {v['label']: v['rate'] for v in K.rate_rows().values()}
+r0 = rates_now(); lam = [n for n in r0 if 'laminate' in n.lower() and 'Work' in n]
+applied = lambda c, card: c.post('/assistant/apply', json={'token': card['token']})
+card = ask(admin, 'raise', use('change_rates', changes=[{'do': 'percent', 'kind': 'material', 'name': 'laminate', 'percent': 10}, {'do': 'add', 'kind': 'fitting', 'name': 'Bottle Rack', 'rate': 1800, 'unit': 'nos'},
+                                                  {'do': 'add', 'kind': 'material', 'name': 'Lacquer', 'rate': 1500}]), say('Tap Apply.')).get_json()['made']['apply']
+ok('rates: a card with each old and new, not changed yet', len(card['rows']) == len(lam) + 2 and lam and rates_now() == r0 and any(x['old'] == 'new' for x in card['rows']))
+ok('…an employee can\'t apply it, nor prepare one', applied(staff, card).status_code == 409 and rates_now() == r0
+   and ask(staff, 'x y', use('change_rates', changes=[{'do': 'percent', 'kind': 'material', 'percent': 10}]), say('No')).get_json()['made'] is None)
+ok('…nor one that was tampered with', admin.post('/assistant/apply', json={'token': card['token'][:-3] + 'abc'}).status_code == 409 and rates_now() == r0)
+done, r1 = applied(admin, card), rates_now()
+ok('…Apply changes them, and only them', done.status_code == 200 and all(r1[n] == int(r0[n] * 1.1 + 0.5) for n in lam) and r1['Bottle Rack'] == 1800
+   and any(n.startswith('Lacquer') and v == 1500 for n, v in r1.items()) and all(r1[n] == v for n, v in r0.items() if n not in lam))
+ok('…a second tap changes nothing', applied(admin, card).status_code == 409 and rates_now() == r1)
+ok('…a name that isn\'t there: no card', ask(admin, 'x y', use('change_rates', changes=[{'do': 'set', 'kind': 'material', 'name': 'Nope', 'rate': 5}]), say('No')).get_json()['made'] is None)
+setting('payment_terms', '<ol><li>50% <b>advance</b></li><li>50% on delivery</li></ol>'); setting('bank_name', 'Test Bank')
+ask(admin, 'terms?', use('read_settings'), say('Here.'))
+seen = calls[-1]['messages'][-1]['content'][0]['content']
+ok('settings: the ones it can change are read, as plain lines; never the bank', '50% advance\n50% on delivery' in seen and 'Test Bank' not in seen)
+card = ask(admin, 'change', use('change_settings', changes=[{'setting': 'payment_terms', 'value': '50% advance\n40% on delivery\n10% after'}, {'setting': 'quote_valid_days', 'value': '15'}]), say('Tap.')).get_json()['made']['apply']
+with app.test_request_context():
+    before_apply = K._get('payment_terms')
+ok('…a card; Apply saves them', before_apply == '50% advance\n50% on delivery' and 'formatting' in card['note'] and applied(admin, card).status_code == 200)
+with app.test_request_context():
+    ok('…saved', K._get('payment_terms') == '50% advance\n40% on delivery\n10% after' and layout.valid_days() == 15)
+ok('…not the company name, bank or a wrong value; not by an employee', all(ask(c, 'x y', use('change_settings', changes=[{'setting': k, 'value': v}]), say('No')).get_json()['made'] is None
+   for c, k, v in ((admin, 'company_name', 'X'), (admin, 'bank_name', 'X'), (admin, 'quote_valid_days', 'soon'), (admin, 'area_unit', 'acre'), (staff, 'quote_valid_days', '9')))
+   and 'admin' in (ask(staff, 'x y', use('read_settings'), say('No')), calls[-1]['messages'][-1]['content'][0]['content'])[1])
+with app.test_request_context():
+    extra_charges.save(pid, '[]'); db.session.commit()
 
 # An employee: only their quotations, and no rates unless allowed
 ask(staff, 'all', use('find_quotations'), use('read_quotation', id=pid), use('find_rates'), say('No.'), path=f'/projects/{pid}')
@@ -120,6 +233,7 @@ ok('turned on for everyone later: on for one turned off before; off for one turn
    and not A._decide(True, '2026-12-25', 'off 2026-12-26') and not A._decide(False, '2026-12-26', 'off 2026-12-25') and A._decide(False, '', '1'))
 
 # What goes wrong
+setting(A.USAGE_KEY, '{}')
 def left():
     with app.test_request_context():
         return A.pool()['left']

@@ -51,7 +51,7 @@
           <li>Unlimited quotations, staff logins and customers</li>
           {% if level == '_ws' %}<li>Cabinet designer and cut list: parts, sheets per board, edge band, hardware, supplier order</li>{% endif %}
           {% if ai_on %}<li>{{ ai_allowance['ai' if ai else 'standard'] }} AI uses a month{{ ', more whenever you need them' if not ai else '' }}</li>{% endif %}
-          {% if chat %}<li>Assistant: ask it anything about your quotations, {{ chat.limits['ai' if ai else 'standard'] }} messages a month</li>{% endif %}
+          {% if chat %}<li>Assistant: ask about your quotations or have one drafted, {{ chat.limits['ai' if ai else 'standard'] }} messages a month</li>{% endif %}
           <li>{{ when }}</li>
           {% if monthly %}<li>Autopay (optional): approve it once and it renews every month until you cancel</li>{% endif %}
         </ul>

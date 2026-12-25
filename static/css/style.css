@@ -814,9 +814,17 @@ body:has(.ki-unsaved-bar) .ki-ask-open { bottom: calc(76px + env(safe-area-inset
 .ki-ask-msg p, .ki-ask-msg ul, .ki-ask-msg ol { margin-bottom: 6px; }
 .ki-ask-msg ul, .ki-ask-msg ol { padding-left: 20px; }
 .ki-ask-msg > :last-child { margin-bottom: 0; }
+.ki-ask-make { margin-top: 6px; }
+.ki-ask-changes { margin: 8px 0 0; padding-left: 18px; font-size: .86rem; }
+.ki-ask-card { margin-top: 8px; padding: 10px; border: 1px solid var(--ki-border); border-radius: 10px; background: #fff; }
+.ki-ask-row { padding: 6px 0; border-bottom: 1px solid var(--ki-border); font-size: .86rem; }
+.ki-ask-row .old, .ki-ask-row .new { white-space: pre-line; max-height: 180px; overflow-y: auto; }
+.ki-ask-row .old { color: #6b7280; text-decoration: line-through; }
+.ki-ask-row .new { font-weight: 600; }
+.ki-ask-card .note { margin: 6px 0; font-size: .78rem; color: #6b7280; }
 .ki-ask-tips { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .ki-ask-tips button { border: 1px solid var(--ki-border); background: #fff; border-radius: 999px; padding: 6px 12px; font-size: .86rem; text-align: left; }
-.ki-ask form { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px 4px; border-top: 1px solid var(--ki-border); }
+.ki-ask > form { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px 4px; border-top: 1px solid var(--ki-border); }
 .ki-ask textarea { resize: none; font-size: 16px; }
 .ki-ask-foot { padding: 0 14px 8px; font-size: .74rem; color: #6b7280; }
 @media (max-width: 767.98px) {
