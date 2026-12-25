@@ -1085,6 +1085,10 @@ too. A request with no "🆕 New trial" after it means they stopped before creat
 3. Open the bot, tap Start; console → Features → **Find my chat ID** → add `TELEGRAM_CHAT_ID` on both. Redeploy.
 4. **Send a test.** QA: a separate bot (or the same chat) on the QA projects, so test alerts are easy to tell apart.
 
+**Reminders:** 30 to 45 minutes before each demo or call on the Schedule (`/reminders/tick`, every 15 minutes from 6:40 am to
+10:25 pm India time; vercel.json, needs Vercel Pro and `CRON_SECRET` on the console). One each; moved to another time, it comes
+again for the new time. Call-backs have a day but no time, so they're on Today and in the morning message instead.
+
 ## AI calls (console → AI calls)
 
 An AI assistant (Sarvam Voice Agents) phones each new website request within a minute or two and agrees a demo at one of the
