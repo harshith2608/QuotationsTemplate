@@ -677,6 +677,18 @@ ok(f'the 12-month plan with AI (₹9,999): added on, now with AI; renewing by 6 
    (o4.get('paid') or {}).get('ok') and o4['order']['amount'] == 999900 and st5.plan == '1y_ai'
    and st5.ends_on == _pm.add_length(st4.ends_on, '1y') and st6.plan == '6m_ai')
 
+# The assistant for one customer, from their page; and Features' switch for everyone
+badge = lambda: 'Turn the assistant off' in c.get('/customers/payer').text
+a0 = badge(); c.post('/customers/payer/assistant', data={'on': '1'})
+a1 = badge(); c.post('/customers/payer/assistant', data={'on': '0'})
+a2 = badge(); c.post('/features/assistant', data={'on': '1'})
+a3 = badge(); c.post('/customers/payer/assistant', data={'on': '0'})
+a4 = badge(); c.post('/features/assistant', data={'on': '1'})
+a5 = badge(); c.post('/features/assistant', data={'on': '0'})
+a6 = badge()
+ok(f'assistant: one customer on or off; on in Features: on for all, also one turned off before {a0, a1, a2, a3, a4, a5, a6}',
+   (a0, a1, a2, a3, a4, a5, a6) == (False, True, False, True, False, True, False))
+
 t = c.get('/payments').text
 ok('console Payments: every payment with its receipt and totals', 'Payer Interiors' in t and 'Closer Interiors' in t
    and '₹8,999' in t and '₹4,999' in t and c.get(f'/payments/{row["id"]}/receipt').data[:4] == b'%PDF')

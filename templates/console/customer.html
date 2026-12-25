@@ -268,6 +268,16 @@
     <input type="hidden" name="on" value="{{ '0' if boq.show_rate else '1' }}">
     <button class="btn" type="submit">{{ 'Hide the Rate column' if boq.show_rate else 'Show the Rate column' }}</button>
   </form>{% endif %}
+  <div style="border-top:1px solid var(--line);padding-top:12px"><strong>Assistant (AI chat)</strong> · <span class="badge {{ 'b-active' if boq.assistant.on else 'b-other' }}">{{ 'on' if boq.assistant.on else 'off' }}</span></div>
+  <p class="muted small" style="margin:0">The <em>Ask</em> button on every page: answers about using QuoteRoom, their
+    quotations and rates. {% if row.hosting == 'shared' %}{% if boq.assistant.everyone %}It's on for every customer (<a href="{{ url_for('console.features_page') }}#assistant">Features</a>){{ '; you turned it off for this one' if not boq.assistant.on }}.
+    {% else %}It's off for everyone else unless you turn it on in <a href="{{ url_for('console.features_page') }}#assistant">Features</a>.{% endif %}{% else %}They're on their own app, which also needs <span class="mono">ANTHROPIC_API_KEY</span>.{% endif %}</p>
+  <form method="post" action="{{ url_for('console.customer_assistant', slug=row.slug) }}" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="on" value="{{ '0' if boq.assistant.on else '1' }}">
+    <button class="btn" type="submit">{{ 'Turn the assistant off' if boq.assistant.on else 'Turn the assistant on' }}</button>
+  </form>
+  {% if not boq.assistant.paying %}<p class="small" style="margin:0;color:var(--bad)">Their plan is a trial, so it stays off in their app until they pay.</p>{% endif %}
   {% if boq.profiles %}<div style="border-top:1px solid var(--line);padding-top:12px"><strong>Other companies</strong> · <span class="badge {{ 'b-active' if boq.profiles.limit else 'b-other' }}">{{ ('up to ' ~ boq.profiles.limit ~ ', ' ~ boq.profiles.used ~ ' added') if boq.profiles.limit else ('off' ~ (', ' ~ boq.profiles.used ~ ' added' if boq.profiles.used else '')) }}</span></div>
   <p class="muted small" style="margin:0">For a firm that quotes under more than one name: Admin → Other companies, where
     they add each one's name, logo, phone, address and GSTIN, then choose the company on each quotation (its PDF, link,

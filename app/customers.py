@@ -524,9 +524,25 @@ def locked_fields(slug):
         return branding.locked_fields()
 
 
+def _assistant_everyone(slug):
+    """The Assistant's switch for everyone (Features), as it reaches this customer: not one on their own app."""
+    from . import assistant
+    return assistant.everyone() if (get(slug) or {}).get('hosting') == 'shared' else (False, '')
+
+
+def set_assistant(slug, on):
+    """The assistant (Ask chat) on or off for this customer."""
+    from . import assistant
+    everyone = _assistant_everyone(slug)
+    with open_customer(slug):
+        assistant.set_customer(on, everyone)
+        db.session.commit()
+
+
 def boq_status(slug):
     """How they price ({'ready', 'on'}) and whether photos on lines are on ('photos': {'ready', 'on'})."""
-    from . import boq, item_images, layout, quote_gst
+    from . import assistant, boq, item_images, layout, quote_gst
+    everyone = _assistant_everyone(slug)
     with open_customer(slug):
         from . import presentation
         from . import item_costs
@@ -535,6 +551,7 @@ def boq_status(slug):
                     cost_sheet=__import__('app.cost_sheet', fromlist=['console_status']).console_status(),
                     depth=__import__('app.depth', fromlist=['console_status']).console_status(),
                     profiles=__import__('app.profiles', fromlist=['console_status']).console_status(),
+                    assistant=assistant.customer_status(everyone),
                     pdf_choices=__import__('app.pdf_choices', fromlist=['enabled']).enabled(),
                     approvals=__import__('app.approvals', fromlist=['enabled']).enabled(),
                     photo_pages=__import__('app.photo_pages', fromlist=['console_status']).console_status()['on'])

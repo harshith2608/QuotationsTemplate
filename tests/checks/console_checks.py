@@ -150,6 +150,19 @@ with app.app_context():
     os.environ.pop('TENANT_MODE')
 ok('…each turns on and off on its own, audited', one_on and one_off and 'Check before sending is on' in r.text
    and c.post('/features/ai-nothing', data={'on': '1'}).status_code == 404)
+
+# The assistant: its switch and its messages a month (app/assistant.py)
+from app import assistant as _as
+def _asv():
+    with app.app_context():
+        _ps.forget(_as.SWITCH_KEY)
+        return _ps.console_value(_as.SWITCH_KEY), _as.limits(_ps.console_value(_as.LIMITS_KEY, raw=True) or '{}')
+ok('assistant: off at first, 30 and 150 messages a month', 'id="assistant"' in ft and _asv() == (False, {'standard': 30, 'ai': 150}))
+c.post('/features/assistant', data={'on': '1'}); c.post('/features/assistant', data={'standard': '50', 'ai': 'x'})
+ok('…turned on, and its limits changed (a wrong one: the usual)', _asv() == (True, {'standard': 50, 'ai': 150})
+   and 'value="50"' in c.get('/features').text)
+c.post('/features/assistant', data={'on': '0'})
+ok('…and off', _asv()[0] is False)
 ok('dashboard shows new trial request with company and an address suggested from it', 'Ravi Kumar' in t
    and 'Kumar Woodcraft' in t and 'Ravi Modular Kitchens' in t and 'value="kumar-woodcraft"' in t
    and 'name="company" value="Kumar Woodcraft" maxlength="80"' in t)

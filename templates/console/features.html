@@ -5,7 +5,7 @@
 <p class="muted small">Switches for every trial and paying customer in the shared app: a change reaches their apps within a
   minute. Turn one off if something goes wrong with it; what they've already made is kept.</p>
 <nav class="small" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 0">
-  <a href="#ai-import">Bring your old quotation</a><a href="#ai-helpers">AI helpers on quotations</a>
+  <a href="#ai-import">Bring your old quotation</a><a href="#ai-helpers">AI helpers on quotations</a><a href="#assistant">Assistant</a>
   <a href="#material-list">Material list</a><a href="#workshop">Workshop</a><a href="#kinds">Kinds of business</a><a href="#calls">Call bookings</a>
   <a href="#telegram">Telegram alerts</a><a href="#auto-delete">Delete ended trials</a></nav>
 
@@ -59,6 +59,34 @@
       <button class="btn btn-sm" type="submit">{{ 'Turn off' if helpers[key] else 'Turn on' }}</button></form>
   </div>
   {% endfor %}
+</div>
+
+<h2 id="assistant">Assistant (AI chat)</h2>
+<div class="card">
+  <div class="row" style="align-items:center">
+    <div class="grow small">
+      <strong>{{ 'On' if helper.on else 'Off' }}</strong> for every paying customer in the shared app (never on a free
+      trial). When on, every page has an <em>Ask</em> button: a chat that answers how to use QuoteRoom, and questions
+      about their own quotations and rates. It only looks things up; it can't change anything. Staff see only what
+      they're allowed to. What they ask isn't kept. For one customer only: the same switch is on their page under Customers.
+      Turning it on here turns it on for all of them, and you can then turn it off for one. A business on its own app:
+      <span class="mono">ASSISTANT=1</span>, with <span class="mono">ASSISTANT_MONTH</span> and
+      <span class="mono">ASSISTANT_MONTH_AI</span> for the limits.
+    </div>
+    <form method="post" action="{{ url_for('console.assistant_switch') }}"
+          data-confirm="{{ 'Turn the assistant off? Customers you turned on yourself on their page keep it.' if helper.on else 'Turn the assistant on for every paying customer?' }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="on" value="{{ '0' if helper.on else '1' }}">
+      <button class="btn btn-sm" type="submit">{{ 'Turn off' if helper.on else 'Turn on' }}</button></form>
+  </div>
+  <form method="post" action="{{ url_for('console.assistant_switch') }}" class="row"
+        style="align-items:flex-end;border-top:1px solid var(--line);padding-top:10px;margin-top:10px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="small">Messages a month<br><input type="number" name="standard" min="0" max="5000" required value="{{ helper.limits.standard }}" style="width:110px"></label>
+    <label class="small">…on a plan with AI<br><input type="number" name="ai" min="0" max="5000" required value="{{ helper.limits.ai }}" style="width:110px"></label>
+    <button class="btn btn-sm" type="submit">Save</button>
+  </form>
+  <p class="small muted" style="margin-bottom:0">After that they use AI uses they've bought: one AI use is {{ helper.per_credit }} more messages.</p>
 </div>
 
 <h2 id="material-list">Material list</h2>

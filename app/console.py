@@ -20,6 +20,7 @@ public.console_audit in the trials database. In console mode the app serves noth
 import base64
 import hashlib
 import hmac
+import json
 import os
 import re
 import struct
@@ -1380,6 +1381,13 @@ def features_page():
         helpers = {k: platform_switch.console_value(f['switch']) for k, f in ai_tools.FEATURES.items()}
     except Exception:
         mat_on, helpers = False, {k: False for k in ai_tools.FEATURES}
+    from . import assistant
+    try:
+        helper = {'on': platform_switch.console_value(assistant.SWITCH_KEY),
+                  'limits': assistant.limits(platform_switch.console_value(assistant.LIMITS_KEY, raw=True) or '{}')}
+    except Exception:
+        helper = {'on': False, 'limits': assistant.LIMITS}
+    helper['per_credit'] = assistant.PER_CREDIT
     from . import workshop
     try:
         ws_on = platform_switch.console_value(workshop.SWITCH_KEY)
@@ -1412,7 +1420,7 @@ def features_page():
                 'console': bool(os.environ.get('CONSOLE_URL'))}
     from . import mailer, request_email
     request_mail = dict(request_email.settings(), mail_ready=mailer.enabled(), operator=mailer.operator())
-    return render_template('console/features.html', ai=ai, mat_on=mat_on, ws_on=ws_on, helpers=helpers, kinds=kinds, telegram=telegram,
+    return render_template('console/features.html', ai=ai, mat_on=mat_on, ws_on=ws_on, helpers=helpers, helper=helper, kinds=kinds, telegram=telegram,
                            self_serve=self_serve, auto_delete=auto_delete, request_mail=request_mail,
                            call_hours=call_hours, call_days=callbook.DAYS, call_next=call_next, call_blocks=call_blocks,
                            today_ist=(datetime.utcnow() + callbook.IST).date().isoformat(),
@@ -1624,6 +1632,25 @@ def ai_helper_switch(feature):
     audit(f['switch'], None, 'on' if on else 'off')
     flash(f'{f["label"]} is ' + ('on' if on else 'off') + ' for every trial and customer (within a minute).', 'ok')
     return redirect(url_for('console.features_page') + '#ai-helpers')
+
+
+@console_bp.route('/features/assistant', methods=['POST'])
+@login_required
+def assistant_switch():
+    """The assistant (app/assistant.py): on or off for every paying customer, or its messages a month by plan."""
+    from . import assistant, platform_switch
+    if 'on' in request.form:
+        on = request.form['on'] == '1'
+        assistant.set_everyone(on)
+        audit('assistant', None, 'on' if on else 'off')
+        flash('The assistant is on for every paying customer (within a minute).' if on else
+              'The assistant is off (within a minute), except for customers you turned on yourself on their page.', 'ok')
+    else:
+        limits = assistant.clean_limits(request.form)
+        platform_switch.set_value(assistant.LIMITS_KEY, json.dumps(limits))
+        audit('assistant_limits', None, f'{limits["standard"]} / {limits["ai"]} with AI')
+        flash(f'Assistant messages a month: {limits["standard"]}, or {limits["ai"]} on a plan with AI.', 'ok')
+    return redirect(url_for('console.features_page') + '#assistant')
 
 
 @console_bp.route('/spares', methods=['POST'])
@@ -3340,6 +3367,21 @@ def customer_cost_sheet(slug):
     else:
         audit('customer_cost_sheet', slug, 'on' if on else 'off')
         flash(f'"Your cost from materials" is now {"on" if on else "off"} for "{slug}".', 'ok')
+    return redirect(url_for('console.customer_detail', slug=slug) + '#features')
+
+
+@console_bp.route('/customers/<slug>/assistant', methods=['POST'])
+@login_required
+def customer_assistant(slug):
+    _customer_or_404(slug)
+    on = request.form.get('on') == '1'
+    try:
+        _customers().set_assistant(slug, on)
+    except Exception as exc:
+        flash(str(exc), 'error')
+    else:
+        audit('customer_assistant', slug, 'on' if on else 'off')
+        flash(f'The assistant is now {"on" if on else "off"} for "{slug}".', 'ok')
     return redirect(url_for('console.customer_detail', slug=slug) + '#features')
 
 

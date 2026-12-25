@@ -464,6 +464,7 @@ function _showShareToast() {
 }
 </script>
 
+{% if assistant_on %}{% include 'partials/_assistant.html' %}{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

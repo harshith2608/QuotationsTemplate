@@ -481,6 +481,14 @@ ARTICLES = [
          summary='Missing sizes, odd rates, things such rooms usually need, spelling.',
          tags='check ai mistakes review before sending missing',
          steps=['Open the quotation.', 'Tap Check before sending.', 'Fix what it points out.']),
+    dict(id='assistant', title='Ask the assistant (AI chat)', link='projects.list_projects', needs='assistant',
+         summary='The Ask button on every page: how to do something, or a question about your quotations and rates.',
+         tags='assistant chat ask ai question bot help talk find total rate credits messages limit',
+         steps=['Tap Ask at the bottom right of any page and type your question, in English, Hindi, Telugu…',
+                'On a quotation, ask about "this quotation" (e.g. why is the total so high?). It reads the quotation as last saved.',
+                'It only looks things up: it can\'t change, send or delete anything. It can be wrong, so check amounts before you use them.',
+                'Employees get answers only about the quotations they have access to, and rates only if an admin lets them see rates.',
+                'Your plan has a number of messages a month (Admin → Plan & billing). After that, AI uses you\'ve bought are used: each gives 3 more messages.']),
     dict(id='app-icon', title='Put the app on your phone\'s home screen', link='projects.list_projects',
          summary='One tap to open, with your logo; nothing to install.',
          tags='install app home screen phone icon shortcut android iphone',
@@ -517,6 +525,11 @@ def flags():
     try:
         from . import ai_tools
         out.update(ai_draft=ai_tools.switched_on('draft'), ai_check=ai_tools.switched_on('check'))
+    except Exception:
+        pass
+    try:
+        from . import assistant
+        out['assistant'] = assistant.available()
     except Exception:
         pass
     try:

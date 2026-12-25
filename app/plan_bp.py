@@ -15,6 +15,15 @@ def _guard():
         abort(404)
 
 
+def _assistant():
+    """For the plans shown and the AI uses card: the assistant's messages a month (None: it's switched off)."""
+    from . import ai_import, assistant
+    if not ai_import.api_key() or not assistant.switched_on():
+        return None
+    return {'limits': assistant.limits(), 'per_credit': assistant.PER_CREDIT,
+            'pool': assistant.pool() if assistant.available() else None}
+
+
 @plan_bp.route('/plan')
 @login_required
 @admin_required
@@ -28,7 +37,7 @@ def plan_page():
                            offered=pricing.offered(data), pricing=pricing, pricing_data=data,
                            ai_pool=ai_tools.pool(), ai_allowance={k: ai_tools.allowance(k) for k in ai_tools.ALLOWANCE},
                            addon=plan_mod.ADDON, addon_uses=plan_mod.ADDON_USES, ai_on=any(ai_tools.available(f) for f in ai_tools.FEATURES),
-                           workshop_on=workshop.available(),
+                           workshop_on=workshop.available(), chat=_assistant(),
                            payments=subscription.history(tenancy.current_slug()),
                            autopay=subscription.current_subscription(tenancy.current_slug()),
                            key_id=subscription._env('PLATFORM_RAZORPAY_KEY_ID'))
