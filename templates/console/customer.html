@@ -270,7 +270,7 @@
   </form>{% endif %}
   <div style="border-top:1px solid var(--line);padding-top:12px"><strong>Assistant (AI chat)</strong> · <span class="badge {{ 'b-active' if boq.assistant.on else 'b-other' }}">{{ 'on' if boq.assistant.on else 'off' }}</span></div>
   <p class="muted small" style="margin:0">The <em>Ask</em> button on every page: answers about using QuoteRoom, their
-    quotations and rates. {% if row.hosting == 'shared' %}{% if boq.assistant.everyone %}It's on for every customer (<a href="{{ url_for('console.features_page') }}#assistant">Features</a>){{ '; you turned it off for this one' if not boq.assistant.on }}.
+    quotations and rates, and a new quotation filled in from what they type. {% if row.hosting == 'shared' %}{% if boq.assistant.everyone %}It's on for every customer (<a href="{{ url_for('console.features_page') }}#assistant">Features</a>){{ '; you turned it off for this one' if not boq.assistant.on }}.
     {% else %}It's off for everyone else unless you turn it on in <a href="{{ url_for('console.features_page') }}#assistant">Features</a>.{% endif %}{% else %}They're on their own app, which also needs <span class="mono">ANTHROPIC_API_KEY</span>.{% endif %}</p>
   <form method="post" action="{{ url_for('console.customer_assistant', slug=row.slug) }}" class="row">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

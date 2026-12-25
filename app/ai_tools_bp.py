@@ -35,18 +35,20 @@ def _plan_page_on():
 @ai_tools_bp.route('/projects/draft', methods=['GET', 'POST'])
 @login_required
 def draft():
+    from . import assistant
     from .demo import demo_enabled
     if demo_enabled():          # the public demo: no AI (anyone can open it); the page points to the free trial
         return render_template('projects/draft_demo.html', title='Draft from photos or a message')
     photos_on = ai_tools.available('photos')
-    if not (ai_tools.available('draft') or photos_on):
+    text_on = ai_tools.available('draft') or assistant.available()     # (the assistant's button posts here too)
+    if not (text_on or photos_on):
         abort(404)
     message = ''
     if request.method == 'POST':
         message = request.form.get('message', '')
         try:
             photos = _photos() if photos_on else []
-            if not photos and not ai_tools.available('draft'):
+            if not photos and not text_on:
                 raise ai_tools.AIProblem('Add a photo of your site notes.')
             result = ai_tools.draft(message, photos)
         except ai_tools.AIProblem as exc:
@@ -56,11 +58,14 @@ def draft():
             from .projects import render_new_form
             start = {'rooms_json': result['rooms_json'], 'discount_type': 'none', 'discount_value': 0,
                      'plywood_thickness': ''}
+            discount = request.form.get('discount', type=float) or 0         # (asked for in the assistant's chat)
+            if 0 < discount <= 100:
+                start.update(discount_type='percentage', discount_value=discount)
             # shown small next to the draft for checking, from this page only: never stored
             result['photos'] = ['data:image/jpeg;base64,' + base64.b64encode(p).decode() for p in photos]
             return render_new_form(start, form_data=result.get('customer') or {}, ai_draft=result)
     return render_template('projects/draft.html', title='Draft from a message', message=message,
-                           text_on=ai_tools.available('draft'), photos_on=photos_on,
+                           text_on=text_on, photos_on=photos_on,
                            ai_pool=ai_tools.pool(), plan_page_on=_plan_page_on(), photo_max=ai_tools.PHOTO_MAX)
 
 

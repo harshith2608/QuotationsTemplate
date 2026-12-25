@@ -1,5 +1,7 @@
 """The assistant: a chat on every page that answers questions about using QuoteRoom, the business's quotations and its
-rates (Claude Haiku, with tools that only READ). It never changes, sends or deletes anything.
+rates (Claude Haiku). Its tools only READ, except two that save nothing either: they put buttons in the chat that open the
+new quotation form filled in, for the person to check and save: prepare_quotation from what they typed (Draft from a
+message, app/ai_tools.py, one AI use), offer_templates from one of their templates (no AI use). It never changes, sends or deletes anything.
 
 For paying customers only (never a trial, the public demo, or a plan that has ended). Off until switched on: for
 everyone (the console's Features → Assistant; ASSISTANT=1 for a business on its own app), or for one customer on their
@@ -36,6 +38,7 @@ HISTORY = 8                                            # earlier messages sent a
 ROUNDS = 5                                             # calls to the AI for one answer, at most
 DEADLINE = 45                                          # seconds for all of them
 SHOW = 15                                              # quotations or rates listed at once
+TEMPLATES_SHOWN = 8                                    # template buttons at once
 SCAN = 1500                                            # latest quotations searched
 IST = timedelta(hours=5, minutes=30)
 
@@ -51,8 +54,19 @@ How to answer:
 - Their quotations, amounts and rates: only from the tools. Look it up; never guess or work from memory. If nothing is
   found, say so. Copy amounts exactly as the tools give them.
 - Link pages and quotations as [name](/path), only with paths from the manual or the tools.
-- You can only look things up. You can't create, change, send or delete anything: say so when asked, and give the
-  steps to do it (or the page to do it on).
+- Making a new quotation: you can. When they ask for one:
+  1. They name one of their templates: use offer_templates with that one.
+  2. They've said items to quote (a wardrobe, a base cabinet…): use prepare_quotation straight away; sizes, finishes
+     or the customer's name can be missing (they fill those in on the form).
+  3. They've said nothing to quote yet, or only the kind of job (a 2 BHK, a kitchen): if they have templates, use
+     offer_templates, and ask whether to start from one of them or to tell you the rooms, what goes in each and the
+     sizes. If they have none, just ask for the customer's name, the rooms, what goes in each, and sizes if known.
+  A template opens as it was saved; anything different is changed on the form. "Like" an earlier quotation: read it first, then use its rooms, items and
+  sizes. After it, say in a sentence or two that the button below opens the quotation filled in at their own rates, to
+  check and save (for templates: a button for each), and what is still missing. Never say it is made or saved, and don't work out its total. Don't give
+  the steps for making one by hand unless they ask how.
+- Everything else you can only look up. You can't change a saved quotation, rates or settings, or send or delete
+  anything: say so when asked, and give the steps to do it (or the page to do it on).
 - If a tool says something is hidden from this person, say their admin decides who sees it. Don't work it out from
   totals.
 - Questions that have nothing to do with QuoteRoom or their quoting work (general knowledge, news, homework…): don't
@@ -82,6 +96,24 @@ TOOLS = [
                     'a list of everything (cut short when long).',
      'input_schema': {'type': 'object', 'additionalProperties': False, 'required': [], 'properties': {
          'text': {'type': 'string'}}}},
+    {'name': 'prepare_quotation',
+     'description': 'Prepare a new quotation from what they told you: shows them a button that opens the new quotation '
+                    'form filled in with their own items and rates. Nothing is saved until they save it.',
+     'input_schema': {'type': 'object', 'additionalProperties': False, 'required': ['requirements'], 'properties': {
+         'requirements': {'type': 'string', 'description': 'Everything they said to quote, from the whole chat, as '
+                          'plain notes: the customer\'s name and contact details if given, then each room with its '
+                          'items, sizes WITH their unit, how many, and materials or finishes. Only what they said (or '
+                          'what the quotation they want copied has). No prices.'},
+         'discount_percent': {'type': 'number', 'description': 'Only if they asked for a percentage discount'}}}},
+    {'name': 'offer_templates',
+     'description': 'Show a button for each of their quotation templates: it opens the new quotation form with every '
+                    'room, item and rate of that template, and the customer filled in. Nothing is saved until they '
+                    'save it.',
+     'input_schema': {'type': 'object', 'additionalProperties': False, 'required': [], 'properties': {
+         'names': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Only these templates (exact names): '
+                   'the one they chose, or the ones that fit the job. Empty: all of them.'},
+         'customer_name': {'type': 'string', 'description': 'If they gave it'},
+         'customer_mobile': {'type': 'string', 'description': 'If they gave it'}}}},
 ]
 
 
@@ -350,17 +382,54 @@ def _find_rates(user, args):
     return note + '\n'.join(out)
 
 
+def _prepare_quotation(user, args, made):
+    """Nothing is made here: what the button in the chat sends to Draft from a message (ai_tools_bp.draft)."""
+    text = str(args.get('requirements') or '').strip()[:ai_tools.MESSAGE_MAX]
+    if len(text) < 15:
+        return 'Too little to quote: ask which rooms and what goes in each.'
+    if ai_tools.left()[0] < 1:
+        return 'Not possible now, tell them: ' + (ai_tools.limit_text() if user.is_admin else
+                                                  'this month\'s AI uses are finished; their admin can add more.')
+    made['requirements'] = text
+    try:
+        pct = float(args.get('discount_percent') or 0)
+    except (TypeError, ValueError):
+        pct = 0
+    if 0 < pct <= 100:
+        made['discount'] = pct
+    return ('The button "Open the quotation" is now below your answer. It fills in the form in about 10 seconds and '
+            'uses one of their AI uses.')
+
+
+def _offer_templates(user, args, made):
+    """Nothing is made here: a button for each template (assistant_bp.from_template)."""
+    from . import quote_templates
+    rows = quote_templates.all_templates()
+    if not rows:
+        return 'They have no templates: ask for the rooms and what goes in each instead.'
+    names = {str(n).strip().lower() for n in (args.get('names') if isinstance(args.get('names'), list) else [])}
+    rows = [t for t in rows if t['name'].lower() in names] or rows
+    made['templates'] = [{'id': t['id'], 'name': t['name'], 'lines': t['lines']} for t in rows[:TEMPLATES_SHOWN]]
+    made['customer'] = {'name': ' '.join(str(args.get('customer_name') or '').split())[:80],
+                        'mobile': str(args.get('customer_mobile') or '').strip()[:20]}
+    return 'A button for each is now below your answer: ' + ', '.join(t['name'] for t in made['templates'])
+
+
 RUN = {'find_quotations': _find_quotations, 'read_quotation': _read_quotation, 'find_rates': _find_rates}
 
 
-def _run_tool(user, block):
+PREPARE = {'prepare_quotation': _prepare_quotation, 'offer_templates': _offer_templates}
+
+
+def _run_tool(user, block, made):
     """The tool's answer as a tool_result block; a mistake in it is told to the AI, never shown to the person."""
     from flask import current_app
-    if block.name not in RUN:
+    if block.name not in RUN and block.name not in PREPARE:
         return {'type': 'tool_result', 'tool_use_id': block.id, 'content': 'There is no such look-up.', 'is_error': True}
     try:
         args = block.input if isinstance(block.input, dict) else {}
-        text, bad = RUN[block.name](user, args), False
+        text, bad = (PREPARE[block.name](user, args, made) if block.name in PREPARE
+                     else RUN[block.name](user, args)), False
     except Exception:
         current_app.logger.exception('Assistant tool %s failed', getattr(block, 'name', '?'))
         db.session.rollback()
@@ -397,6 +466,11 @@ def _screen(user, path, title):
     return '\n'.join(out)
 
 
+def _template_names():
+    from . import quote_templates
+    return '; '.join(t['name'] for t in quote_templates.all_templates()) or 'none'
+
+
 def _history(rows):
     """The earlier messages from the browser, as the API's messages: alternating, starting with the person's."""
     out = []
@@ -431,16 +505,18 @@ def limit_text(user):
 
 
 def ask(user, question, history=None, path='', title=''):
-    """The assistant's answer (text) to `question`. Raises ai_tools.AIProblem with a message for the person."""
+    """(the assistant's answer to `question`, the quotation it prepared: {'requirements', 'discount'} and/or
+    {'templates', 'customer'}, or None). Raises ai_tools.AIProblem with a message for the person."""
     import anthropic
     if pool()['left'] <= 0:
         raise ai_tools.AIProblem(limit_text(user))
     now = datetime.utcnow() + IST
     messages = _history(history) + [{'role': 'user', 'content':
         f'<on_screen>\n{_screen(user, path, title)}\nToday: {now.strftime("%A %d %B %Y")}\n'
-        f'They are {"an admin" if user.is_admin else "an employee, not an admin"}.\n</on_screen>\n\n{question}'}]
+        f'They are {"an admin" if user.is_admin else "an employee, not an admin"}.\n'
+        f'Their quotation templates: {_template_names()}\n</on_screen>\n\n{question}'}]
     system = [{'type': 'text', 'text': PROMPT + _manual(user), 'cache_control': {'type': 'ephemeral'}}]
-    ends, spent, tools = time.monotonic() + DEADLINE, {'in': 0, 'out': 0}, 0
+    ends, spent, tools, made = time.monotonic() + DEADLINE, {'in': 0, 'out': 0}, 0, {}
     client = anthropic.Anthropic(api_key=ai_import.api_key(), max_retries=1)
 
     def fail(note):
@@ -466,12 +542,12 @@ def ask(user, question, history=None, path='', title=''):
             calls = [b for b in r.content if b.type == 'tool_use']
             tools += len(calls)
             messages += [{'role': 'assistant', 'content': r.content},      # (its thinking goes back unchanged)
-                         {'role': 'user', 'content': [_run_tool(user, b) for b in calls]}]
+                         {'role': 'user', 'content': [_run_tool(user, b, made) for b in calls]}]
             continue
         text = '\n'.join(b.text for b in r.content if b.type == 'text').strip()
         if r.stop_reason not in ('end_turn', 'stop_sequence') or not text:
             raise fail(str(r.stop_reason))
         _count()
         ai_import._log('assistant', True, lines=tools, tokens_in=spent['in'], tokens_out=spent['out'])
-        return text
+        return text, made or None
     raise fail('too many look-ups')

@@ -88,10 +88,50 @@ ok('…it knows the quotation on the screen', f'quotation id {pid}' in first[-1]
 ok('…earlier messages go along, alternating, from the person\'s first', [m['role'] for m in first] == ['user', 'assistant', 'user'] and first[0]['content'] == 'hi')
 ok('…the manual is cached; its own turns go back unchanged', calls[0]['system'][0]['cache_control'] and 'Give a discount' in calls[0]['system'][0]['text']
    and last[-2]['content'][0].type == 'thinking')
-ok('…only looking up is possible', {t['name'] for t in A.TOOLS} == {'find_quotations', 'read_quotation', 'find_rates'} == set(A.RUN))
+ok('…only looking up, and preparing a new quotation', {t['name'] for t in A.TOOLS} == set(A.RUN) | {'prepare_quotation', 'offer_templates'} and set(A.RUN) == {'find_quotations', 'read_quotation', 'find_rates'} and d['quotation'] is None)
 
 r = ask(admin, 'rates?', use('find_rates'), say('Here.'))
 ok('its rates, for an admin', '₹' in calls[-1]['messages'][-1]['content'][0]['content'])
+
+# A new quotation: a button that opens the form filled in; nothing is saved
+def count():
+    with app.app_context():
+        return Project.query.count()
+n0, notes = count(), 'Mr Rao. Master bedroom: wardrobe 7 x 8 ft in laminate'
+d = ask(admin, 'Make a quotation', use('prepare_quotation', requirements=notes, discount_percent=5), say('Tap the button.')).get_json()
+ok('it prepares a quotation: what to quote goes to the button, nothing is saved', d['quotation'] == {'requirements': notes, 'discount': 5} and count() == n0)
+real, got = ai_tools._ask, []
+def fake_draft(feature, prompt, schema, max_tokens, n=1):
+    got.append(prompt); ai_tools._count(feature, n)
+    return schema(job_title='Bedroom', questions=[], customer_name='Mr Rao', rooms=[{'name': 'Master Bedroom', 'items': [
+        {'kind': 'measured', 'name': 'Wardrobe', 'length_ft': 7, 'width_ft': 8, 'material': 'Laminates', 'work_type': 'Box Work'}]}]), {'in': 1, 'out': 1}
+ai_tools._ask = fake_draft
+page = admin.post('/projects/draft', data={'message': d['quotation']['requirements'], 'discount': '5'}).text
+ai_tools._ask = real
+ok('…the button opens the new quotation form filled in, with the discount, though Draft from a message is off', notes in got[0]
+   and 'aiDraftNotes' in page and 'Mr Rao' in page and 'Wardrobe' in page and count() == n0 and not ai_tools.FEATURES['draft']['env'] in os.environ
+   and __import__('re').search(r'name="discount_value"[^>]*value="5(\.0)?"', page))
+ok('…too little to quote: no button', ask(admin, 'Make a quotation', use('prepare_quotation', requirements='a'), say('Which rooms?')).get_json()['quotation'] is None)
+os.environ['AI_USES_MONTH'] = '0'
+ok('…no AI uses left: no button', ask(admin, 'Make a quotation', use('prepare_quotation', requirements=notes), say('None left.')).get_json()['quotation'] is None
+   and 'AI uses' in calls[-1]['messages'][-1]['content'][0]['content'])
+os.environ.pop('AI_USES_MONTH'); setting(ai_tools.USAGE_KEY, '{}')
+
+# …or from one of their templates: a button for each
+none = ask(admin, 'Make a quotation', use('offer_templates'), say('Which rooms?'))
+ok('no templates: none offered', none.get_json()['quotation'] is None and 'templates: none' in calls[0]['messages'][-1]['content'])
+from app import quote_templates as QT
+with app.test_request_context():
+    room = lambda n: [{'name': n, 'items': [{'type': 'measured', 'name': 'Wardrobe', 'wood_type': 'Laminates', 'work_type': 'Box Work', 'count': 1, 'length': 7, 'width': 8}]}]
+    QT.put('2 BHK basic', room('Template Room')); QT.put('Kitchen only', room('Other Room')); db.session.commit()
+q = ask(admin, 'Make a quotation for Mr Rao', use('offer_templates', customer_name='Mr Rao', customer_mobile='98765 43210'), say('Start from one?')).get_json()['quotation']
+ok('its templates are offered, with the customer they gave', {t['name'] for t in q['templates']} == {'2 BHK basic', 'Kitchen only'}
+   and q['customer'] == {'name': 'Mr Rao', 'mobile': '98765 43210'} and '2 BHK basic' in calls[0]['messages'][-1]['content'])
+q1 = ask(admin, 'the 2 bhk one', use('offer_templates', names=['2 bhk basic']), say('Here.')).get_json()['quotation']
+ok('…only the one they chose', [t['name'] for t in q1['templates']] == ['2 BHK basic'])
+page = admin.post('/assistant/template', data={'template': q1['templates'][0]['id'], 'name': 'Mr Rao', 'mobile': '98765 43210'}).text
+ok('…its button opens the form with the template and the customer, nothing saved', 'Template Room' in page and 'value="Mr Rao"' in page and 'value="9876543210"' in page and count() == n0)
+ok('…a deleted template: back to a new quotation', admin.post('/assistant/template', data={'template': 'gone'}).status_code == 302)
 
 # An employee: only their quotations, and no rates unless allowed
 ask(staff, 'all', use('find_quotations'), use('read_quotation', id=pid), use('find_rates'), say('No.'), path=f'/projects/{pid}')
