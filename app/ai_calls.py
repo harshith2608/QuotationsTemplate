@@ -548,6 +548,10 @@ def _when(said):
         return None
 
 
+def _outcome(found):
+    return re.sub(r'\W+', '_', _answers(found).get('outcome', '').lower()).strip('_')
+
+
 def _spoke(call):
     turns = call.get('interaction_transcript')
     return not isinstance(turns, list) or any(isinstance(t, dict) and t.get('role') == 'user' and str(t.get('en_text') or '').strip()
@@ -586,7 +590,8 @@ def finished(report, lead_of):
         seconds = int(float(report.get('duration') or 0))
     except (TypeError, ValueError):
         seconds = 0
-    reached = status == 'connected' and _spoke(report)
+    # A voicemail or a recorded message "connects" too: nobody answered, so it's tried again
+    reached = status == 'connected' and _spoke(report) and _outcome(report.get('final_agent_variables')) != 'voicemail'
     if not reached and status != 'failed' and not test and row['tries'] <= len(RETRIES):
         _set(row['id'], status='waiting', due_at=call_at(cfg, datetime.utcnow() + timedelta(minutes=RETRIES[row['tries'] - 1])))
         return 'no answer, trying again'
@@ -597,7 +602,7 @@ def finished(report, lead_of):
     elif not reached:
         outcome = 'no_answer'
     else:
-        outcome = ANSWERS.get(re.sub(r'\W+', '_', said.get('outcome', '').lower()).strip('_'), 'talked')
+        outcome = ANSWERS.get(_outcome(said), 'talked')
         if outcome == 'demo':
             at = _when(said.get('demo_time'))
             if at and test:

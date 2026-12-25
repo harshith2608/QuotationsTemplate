@@ -105,7 +105,7 @@ doc = open(os.path.join(os.path.dirname(ai_calls.__file__), '..', 'docs', 'ai_ca
 ok('told who they are, today and our free times', told['first_name'] == 'Person1' and told['company'] == 'Firm1' and told['preferred_time'] == 'Tue 5 Jan, evening'
    and re.fullmatch(r'\w+day \d+ \w+ \d{4}', told['today']) and ' at ' in told['free_times'] and re.search(r'start at \d+ rupees', told['price_line']))
 ok("exactly the agent's variables, in and out", set(told) == set(ai_calls.INPUTS) == set(re.findall(r'{{(\w+)}}', doc)) and all(f'  {k}   (type' in doc for k in ai_calls.OUTPUTS)
-   and set(ai_calls.ANSWERS) | {'unclear'} == set(re.search(r'Values: (.+)', doc).group(1).split(', ')))
+   and set(ai_calls.ANSWERS) | {'unclear', 'voicemail'} == set(re.search(r'Values: (.+)', doc).group(1).split(', ')))
 ok('where to report, with our signature and no personal details', body['webhook_config']['url'] == 'https://ops.quote-room.test/ai-calls/report'
    and not re.search('Person|Firm|98000', str(body['webhook_config'])) and 'k3y' not in str(body))
 ok('once per request', start(1).json == {'ok': False} and len(asked) == 1)
@@ -243,7 +243,7 @@ ok('…pressed twice: one call', 'already calling them' in flat(press(30)) and l
 ok('…the button is on Sales calls, Requests and Today', all('/requests/31/ai-call' in c.get(p).text for p in ('/calls', '/requests?view=all', '/today')) and 'AI is calling now' in c.get('/requests?view=all').text)
 ok('…its result counts over our older notes', result(n + 1, outcome='not_interested') == 'not_interested' and note(30)['status'] == 'not_interested')
 ok("…not when they're not interested", "under Not interested" in flat(press(30)) and len(asked) == n + 1)
-press(31); result(n + 2, 'no_answer'); later(); tick()
+press(31); ok('…a voicemail counts as no answer: tried again', result(n + 2, outcome='voicemail') == 'no answer, trying again' and row(31)['status'] == 'waiting'); later(); tick()
 ok('…no answer: tried again, though the switch is off', len(asked) == n + 3 and result(n + 3, outcome='call_later') == 'callback')
 ok('…can be called again later, from the start', 'is calling HandFirm31' in flat(press(31)) and len(asked) == n + 4 and row(31)['tries'] == 1 and row(31)['outcome'] is None)
 ok('…an old report on the earlier call changes nothing', result(n + 3, outcome='do_not_call') == 'noted already' and row(31)['status'] == 'calling')

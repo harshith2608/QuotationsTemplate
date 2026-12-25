@@ -23,21 +23,24 @@ Add these 8. The default values are a made-up person, for testing.
 
 PART 2.  INSTRUCTION tab → Greeting
 ------------------------------------------------------------
+Keep it this short: it plays as soon as the call connects, and people can't interrupt it. The agent then waits for
+them to answer, and says the rest (Part 3, "How the call goes").
+
 English:
 =====
-Hello {{first_name}}, this is the AI assistant from QuoteRoom. You filled in the form on our website about quotations. Would you like to talk in English, Hindi or Telugu?
+Hello {{first_name}}, this is QuoteRoom's AI assistant.
 =====
 
 Then press Translations and use these instead of the automatic ones.
 
 Hindi:
 =====
-नमस्ते {{first_name}} जी, मैं QuoteRoom का AI assistant हूँ। आपने हमारी website पर quotations के लिए form भरा था। आप Hindi, English या Telugu, किस भाषा में बात करना चाहेंगे?
+नमस्ते {{first_name}} जी, मैं QuoteRoom का AI assistant हूँ।
 =====
 
 Telugu:
 =====
-నమస్కారం {{first_name}} గారు, నేను QuoteRoom AI assistant ని. Quotations గురించి మీరు మా website లో form నింపారు. మీరు Telugu, Hindi, English లో ఏ భాషలో మాట్లాడతారు?
+నమస్కారం {{first_name}} గారు, నేను QuoteRoom AI assistant ని.
 =====
 
 
@@ -79,7 +82,11 @@ Today is {{today}}.
 - Keep the whole call to two or three minutes.
 
 # How the call goes
-You have already said hello and asked which language they would like. Don't greet them or ask that again. If they have already told you something, don't ask it.
+You have only said hello and who you are. Don't greet them again. When they answer, even with just "hello" or "yes", first say this, then wait:
+English: You filled in the form on our website about quotations. Would you like to talk in English, Hindi or Telugu?
+Hindi: आपने हमारी website पर quotations के लिए form भरा था। आप Hindi, English या Telugu, किस भाषा में बात करना चाहेंगे?
+Telugu: Quotations గురించి మీరు మా website లో form నింపారు. మీరు Telugu, Hindi, English లో ఏ భాషలో మాట్లాడతారు?
+If they are already speaking Hindi or Telugu, say only why you are calling, in that language, and don't ask about the language. If they have already told you something, don't ask it.
 
 1. Check they have two minutes. If they are busy, ask what time suits them, say our team will call then, thank them and end the call.
 
@@ -119,7 +126,7 @@ Telugu: అయిపోయింది. Demo కి ముందు మా team 
 - They are not interested: thank them and end the call.
 - Wrong number, or they never filled in the form: say sorry and end the call.
 - They ask not to be called again: say sorry, that we won't call again, and end the call.
-- It is a voicemail or a recorded message: end the call.
+- It is a voicemail or a recorded message, such as "the person you are calling is busy": say nothing more and end the call.
 =====
 
 
@@ -128,9 +135,9 @@ PART 4.  VARIABLES tab → Output variables
 Sarvam fills these in after the call. Add these 5.
 
   outcome   (type Enum)
-     Values: demo_booked, call_later, wants_person, not_interested, wrong_number, do_not_call, unclear
+     Values: demo_booked, call_later, wants_person, not_interested, wrong_number, do_not_call, voicemail, unclear
      Extraction prompt:
-     How the call ended. demo_booked only if they clearly said yes to one of the free times offered. call_later if they were busy, or asked for a time that was not in the free times. wants_person if they asked to speak to a person. do_not_call if they asked us not to call again. unclear if the call was cut off or nothing was settled.
+     How the call ended. demo_booked only if they clearly said yes to one of the free times offered. call_later if they were busy, or asked for a time that was not in the free times. wants_person if they asked to speak to a person. do_not_call if they asked us not to call again. voicemail if only a voicemail or a recorded message answered, not a person. unclear if the call was cut off or nothing was settled.
 
   demo_time   (type String)
      Extraction prompt:
@@ -170,7 +177,8 @@ PART 5.  SETTINGS tab
                                  (then press Generate translations)
   Hang up after nudges           On
   Max call length                5 minutes
-  Voicemail                      Off
+  Voicemail                      On, with this message:  Hello {{first_name}}, this is QuoteRoom's AI assistant.
+                                 We will call you again about your quotations. Thank you.
   Important words                QuoteRoom, quotation, demo, WhatsApp
 
 Press Commit agent (in the version menu beside the agent's name).
