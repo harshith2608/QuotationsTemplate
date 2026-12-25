@@ -552,6 +552,22 @@ def _outcome(found):
     return re.sub(r'\W+', '_', _answers(found).get('outcome', '').lower()).strip('_')
 
 
+RECORDED = re.compile(r"voice ?mail|leave (a|your) message|record your message|(at|after) the (tone|beep)|"
+                      r"(person|number|customer|subscriber) (that )?you('re| are| have)? (calling|called|dial+ed|trying)", re.I)
+
+
+def _voicemail(call):
+    """A voicemail or a phone company's recorded message, not a person: the agent said so, or nothing was settled and
+    that's what the few words from their side are."""
+    outcome, turns = _outcome(call.get('final_agent_variables')), call.get('interaction_transcript')
+    if outcome == 'voicemail':
+        return True
+    if outcome not in ('', 'unclear', 'call_later') or not isinstance(turns, list):
+        return False
+    said = [str(t.get('en_text') or '') for t in turns if isinstance(t, dict) and t.get('role') == 'user']
+    return len(said) <= 3 and any(RECORDED.search(s) for s in said)
+
+
 def _spoke(call):
     turns = call.get('interaction_transcript')
     return not isinstance(turns, list) or any(isinstance(t, dict) and t.get('role') == 'user' and str(t.get('en_text') or '').strip()
@@ -591,7 +607,7 @@ def finished(report, lead_of):
     except (TypeError, ValueError):
         seconds = 0
     # A voicemail or a recorded message "connects" too: nobody answered, so it's tried again
-    reached = status == 'connected' and _spoke(report) and _outcome(report.get('final_agent_variables')) != 'voicemail'
+    reached = status == 'connected' and _spoke(report) and not _voicemail(report)
     if not reached and status != 'failed' and not test and row['tries'] <= len(RETRIES):
         _set(row['id'], status='waiting', due_at=call_at(cfg, datetime.utcnow() + timedelta(minutes=RETRIES[row['tries'] - 1])))
         return 'no answer, trying again'
