@@ -64,7 +64,7 @@ def edit():
 @assistant_bp.route('/assistant/apply', methods=['POST'])
 @login_required
 def apply():
-    """The Apply button on a card of rates or settings."""
+    """The button on a card of rates, settings or a payment."""
     from flask import current_app
     if not assistant.available():
         return jsonify(error='The assistant isn\'t available here.'), 404

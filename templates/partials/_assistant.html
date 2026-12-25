@@ -78,6 +78,12 @@
                                     : 'Not filled in: the form changed while I was answering. Ask again.';
       el.appendChild(say);
     }
+    if (q.save && q.save === performance.timeOrigin && $('projectForm')) {      // only on the page it was asked on
+      const b = document.createElement('button'), real = document.querySelector('#projectForm button[onclick*="validateAndSubmit"]');
+      b.type = 'button'; b.className = 'btn btn-sm btn-primary ki-btn-primary mt-2'; b.textContent = real ? real.textContent.trim() : 'Save';
+      b.onclick = () => { if (!matchMedia('(min-width: 768px)').matches) show(false); if (real) real.click(); };      // the form's own Save, with its checks
+      if (real) el.appendChild(b);
+    }
     if (q.edit) {
       const ul = document.createElement('ul'); ul.className = 'ki-ask-changes';
       ul.innerHTML = q.edit.said.map(s => `<li>${esc(s)}</li>`).join(''); el.appendChild(ul);
@@ -85,7 +91,7 @@
     }
     if (q.apply) card(el, q.apply);
   }
-  // Rates or settings: each old → new value, changed only by Apply
+  // Rates, settings or a payment: each old → new value, changed only by Apply
   function card(el, a) {
     const box = document.createElement('div'); box.className = 'ki-ask-card';
     box.innerHTML = `<strong>${esc(a.title)}</strong>` + a.rows.map(r => `<div class="ki-ask-row"><div>${esc(r.label)}</div>`
@@ -93,7 +99,7 @@
     const b = document.createElement('button'), say = document.createElement('div');
     b.type = 'button'; b.className = 'btn btn-sm btn-primary ki-btn-primary'; say.className = 'note';
     const finished = text => { b.remove(); say.className = 'note text-success fw-semibold'; say.textContent = text; };
-    b.textContent = 'Apply';
+    const face = a.button || 'Apply'; b.textContent = face;
     b.onclick = async () => {
       b.disabled = true; b.textContent = 'Saving…'; say.textContent = '';
       try {
@@ -104,7 +110,7 @@
         if (d.done) { a.done = d.done; keep(); finished(d.done + ' Refresh the page to see it there.'); return; }
         say.textContent = d.error || 'That didn\'t work. Refresh the page and try again.';
       } catch (e) { say.textContent = 'No answer came back. Refresh the page and check before trying again.'; }
-      say.className = 'note text-danger'; b.disabled = false; b.textContent = 'Apply';
+      say.className = 'note text-danger'; b.disabled = false; b.textContent = face;
     };
     box.append(b, say); el.appendChild(box);
     if (a.done) finished(a.done);
@@ -112,7 +118,8 @@
   const shown = q => !q ? '' : '\n(Shown with it: ' + [q.requirements && 'a button to open a quotation for: ' + q.requirements,
     q.templates && 'templates ' + q.templates.map(t => t.name).join(', '), q.form && (q.form.done ? 'filled in on the open form: ' : 'NOT filled in: ') + q.form.said.join('; '),
     q.edit && 'a button for these changes to ' + q.edit.customer + ': ' + q.edit.said.join('; '),
-    q.apply && (q.apply.done ? 'APPLIED: ' : 'a card, not applied yet: ') + q.apply.rows.slice(0, 20).map(r => r.label + ' to ' + String(r.new).slice(0, 80)).join('; ')]
+    q.save && 'a button to save the open form',
+    q.apply && (q.apply.done ? 'APPLIED: ' : 'a card, not applied yet: ') + q.apply.title + ': ' + q.apply.rows.slice(0, 20).map(r => r.label + ' to ' + String(r.new).slice(0, 80)).join('; ')]
     .filter(Boolean).join(' ') + ')';
   function draw() {
     log.innerHTML = '';
@@ -152,7 +159,9 @@
           const done = !!sheet && JSON.stringify(window.quoteForm.state()) === JSON.stringify(sheet);
           if (done) window.quoteForm.apply(d.made.form);
           d.made.form = {said: d.made.form.said, done};
+          if (!done) delete d.made.save;
         }
+        if (d.made && d.made.save) d.made.save = performance.timeOrigin;
         chat.push({role: 'user', text}, {role: 'assistant', text: d.answer, made: d.made || undefined}); keep();
         wait.innerHTML = html(d.answer);
         if (d.made) prepared(wait, d.made);

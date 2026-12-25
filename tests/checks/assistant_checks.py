@@ -194,6 +194,33 @@ only = on_form(admin, sheet, customer_name='Harshith').get_json()['made']['form'
 ok('…only the name: the lines are left alone', only['rooms'] is None and only['discount'] is None and only['said'] == ["Customer's name: Harshith"])
 ok('…no form open, or a broken one: told to the AI, nothing filled in', all(on_form(admin, f, customer_name='X').get_json()['made'] is None
    for f in (None, 'x', {}, {'rooms': [1], 'customer': {}}, {'rooms': [{'items': [{'name': 'x'}]}], 'customer': {}}, {**sheet, 'customer': {}})))
+saving = lambda c, form: ask(c, 'save it', use('save_form'), say('Tap Save.'), path='/projects/new', form=form).get_json()['made']
+ok('…asked to save it: a button for that, only with a form open', saving(admin, sheet) == {'save': True} and saving(admin, None) is None and count() == n0)
+
+# A payment received: a card with the balance before and after, recorded once, by an admin
+from app import billing
+from app.models import Payment
+def paid():
+    with app.test_request_context():
+        return [(p_.amount, p_.note) for p_ in Payment.query.filter_by(project_id=pid).order_by(Payment.id)], billing.balance(db.session.get(Project, pid))
+pay = lambda c, **a: ask(c, '50000 advance received', use('record_payment', **{'id': pid, **a}), say('Tap it.')).get_json()['made']
+had, due = paid()
+tapped = lambda c, card: c.post('/assistant/apply', json={'token': card['token']})
+card = pay(admin, amount=1000, note='Advance payment')['apply']
+ok('a payment: a card with the balance before and after, not recorded yet', card['button'] == 'Record payment' and '1,000' in card['title'] and name in card['title']
+   and card['rows'][1]['old'] == ai_tools._money(due) and card['rows'][1]['new'] == ai_tools._money(due - 1000) and card['rows'][2]['new'] == 'Advance payment' and paid() == (had, due))
+ok('…not by an employee', pay(staff, amount=1000) is None and tapped(staff, card).status_code == 409 and paid() == (had, due))
+twice = (tapped(admin, card).status_code, tapped(admin, card).status_code)
+ok('…its button records it, once', twice == (200, 409) and paid() == (had + [(1000, 'Advance payment')], round(due - 1000, 2)) and 'Advance payment' in admin.get(f'/projects/{pid}').text)
+ok('…more than the balance is pointed out', 'more than the balance' in pay(admin, amount=due + 5000)['apply']['note'])
+ok('…no amount, a wrong quotation: no card', all(pay(admin, **a) is None for a in ({'amount': 0}, {'amount': -5}, {'amount': 'x'}, {'amount': 0.001}, {'amount': 5, 'id': 999999})))
+with app.app_context():
+    db.session.get(Project, pid).status = 'draft'; db.session.commit()
+draft = pay(admin, amount=5)
+with app.app_context():
+    db.session.get(Project, pid).status = 'complete'; Payment.query.filter_by(project_id=pid, amount=1000).delete(); db.session.commit()
+ok('…nor on a draft', draft is None)
+setting(A.USAGE_KEY, '{}')
 on_form(staff, sheet, customer_name='X')
 text = calls[0]['messages'][-1]['content']
 ok('…an employee who can\'t see rates: no prices in it', '4,321' not in str(text) and 'Hinges' in str(text))

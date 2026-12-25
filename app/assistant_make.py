@@ -3,7 +3,9 @@ to a few settings. Nothing here is saved by the AI:
 
   * a quotation: a button opens its edit form with the changes in it (assistant_bp.edit); it's saved like any edit.
   * the form open on their screen: filled in there directly (change_form), as if typed; they save it.
+    Saving it: a button in the chat that presses the form's own Save (save_form).
   * rates and settings: a card shows each old → new value with an Apply button (assistant_bp.apply), admins only.
+  * a payment received: the same kind of card, with the balance before and after. Admins only, like Record Payment.
 
 What a button does is signed here when it's shown (sign / opened): only that, only for that person, for a day. If the
 quotation, rate or setting has changed since, it isn't applied. Settings: only the ones in SETTINGS. Never the company
@@ -432,6 +434,21 @@ def change_form(user, args, made):
     return 'Filled in on their form now, not saved yet: they check it and save. The changes are listed below your answer.'
 
 
+SAVE_TOOL = {
+    'name': 'save_form',
+    'description': 'Show a button that saves the quotation form open on their screen. Only when on_screen says a form is '
+                   'open and they ask to save it. With changes in the same message, call change_open_form too.',
+    'input_schema': {'type': 'object', 'additionalProperties': False, 'required': [], 'properties': {}}}
+
+
+def save_form(user, args, made):
+    if made.form is None:
+        raise Problem('No quotation form is open on their screen, so there is nothing to save.')
+    made['save'] = True
+    return ('A Save button is now below your answer. Not saved until they tap it. If the form still misses something it '
+            'needs (the customer\'s name, a size), the form shows them what.')
+
+
 def _editable(user, pid):
     from . import access
     from .models import Project
@@ -774,19 +791,97 @@ def _apply_settings(rows):
     units.clear_cache()
 
 
+# ── A payment received ───────────────────────────────────────────────────────
+
+PAYMENT_TOOL = {
+    'name': 'record_payment',
+    'description': 'Prepare recording a payment the customer has made on a saved quotation: shows a card with the amount '
+                   'and the balance before and after, and a Record payment button. Admins only.',
+    'input_schema': {'type': 'object', 'additionalProperties': False, 'required': ['id', 'amount'], 'properties': {
+        'id': {'type': 'integer', 'description': 'The quotation: from find_quotations, or the one on their screen'},
+        'amount': {'type': 'number', 'description': 'Rupees received, as they said it (50k is 50000, 1.5 lakh is 150000)'},
+        'note': {'type': 'string', 'description': 'What they said about it, short: "Advance payment", "UPI", a date other '
+                                                  'than today. Empty if nothing.'}}}}
+
+
+def _payable(pid, lock=False):
+    from .models import Project
+    try:
+        project = db.session.get(Project, int(pid), with_for_update=lock or None)
+    except (TypeError, ValueError):
+        project = None
+    if project is None:
+        raise Problem('No such quotation.')
+    if project.status == 'draft':
+        raise Problem('That quotation is a draft: it has to be finished and saved first.')
+    return project
+
+
+def prepare_payment(user, args, made):
+    from . import billing
+    if not user.is_admin:
+        raise Problem('Only an admin can record payments.')
+    if 'apply' in made:
+        raise Problem('There is already a card in this answer: tell them to ask for this one next.')
+    project, amount = _payable(args.get('id')), _num(args.get('amount'), 0.01)
+    if amount is None or round(amount, 2) <= 0:
+        raise Problem('Ask how much was received.')
+    amount, note = round(amount, 2), _text(args.get('note'), 200)
+    money, had = ai_tools._money, project.payments.all()
+    paid = round(sum(p.amount or 0 for p in had), 2)
+    due = billing.amount_due_total(project)
+    before, after = round(max(due - paid, 0), 2), round(due - paid - amount, 2)
+    rows = [{'label': 'Paid so far', 'old': money(paid), 'new': money(round(paid + amount, 2))},
+            {'label': 'Balance', 'old': money(before), 'new': money(max(after, 0))}]
+    if note:
+        rows.append({'label': 'Note', 'old': '', 'new': note})
+    over = f'This is {money(-after)} more than the balance: check the amount. ' if after < 0 else ''
+    made['apply'] = {'title': f'{money(amount)} received from {project.customer_name}', 'button': 'Record payment', 'rows': rows,
+                     'note': over + 'Recorded with today\'s date.',
+                     'token': sign(user, 'payment', {'id': project.id, 'amount': amount, 'note': note,
+                                                     'had': sorted(p.id for p in had)})}
+    return (f'A card with a Record payment button is now below your answer: {money(amount)} from {project.customer_name}, '
+            f'balance {money(before)} → {money(max(after, 0))}. {over}Not recorded until they tap it. It gets today\'s date.')
+
+
+def _apply_payment(user, data):
+    """Refused if any payment was added or removed since the card was shown, so a card can't be recorded twice."""
+    from .models import Payment
+    project = _payable(data['id'], lock=True)                                 # (locked: two taps at once can't both pass)
+    if sorted(p.id for p in project.payments) != data['had']:
+        raise Problem('The payments on this quotation have changed since you asked, so this wasn\'t recorded. Check the '
+                      'quotation, then ask the assistant again if it\'s missing.')
+    db.session.add(Payment(project_id=project.id, amount=data['amount'], note=data['note'] or None, recorded_by=user.id))
+    return f'Done: {ai_tools._money(data["amount"])} recorded for {project.customer_name}.'
+
+
+def _kind(token):
+    """What a card's token was signed for; opened() then checks it is this person's."""
+    from itsdangerous import BadData
+    try:
+        return _signer().loads(token or '', max_age=MAX_AGE).get('k')
+    except BadData:
+        return None
+
+
 def apply(user, token):
     """Apply a card (admins). Returns what to say. Raises Problem, with nothing changed."""
     if not user.is_admin:
         raise Problem('Only an admin can change this.')
+    kind = _kind(token)
+    kind = kind if kind in ('rates', 'settings', 'payment') else 'rates'
+    data = opened(user, kind, token)
     try:
-        rows = opened(user, 'rates', token)
-        kind = 'rates'
-    except Problem:
-        rows, kind = opened(user, 'settings', token), 'settings'
-    try:
-        (_apply_rates if kind == 'rates' else _apply_settings)(rows)
+        if kind == 'payment':
+            said = _apply_payment(user, data)
+        elif kind == 'rates':
+            _apply_rates(data)
+            said = f'Done: {len(data)} rate{"" if len(data) == 1 else "s"} changed.'
+        else:
+            _apply_settings(data)
+            said = 'Done: settings saved.'
         db.session.commit()
     except Exception:
         db.session.rollback()
         raise
-    return f'Done: {len(rows)} rate{"" if len(rows) == 1 else "s"} changed.' if kind == 'rates' else 'Done: settings saved.'
+    return said

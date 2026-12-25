@@ -784,7 +784,9 @@ and rates. It also prepares a new quotation from what they type: a button opens 
 AI use). On an open quotation form it fills in what it's told (customer, lines,
 discount) straight on the form, unsaved. It prepares changes too: to a saved quotation (opens its edit form with them in, to save), and for admins to
 rates and some settings (terms, validity, number format, units, company phone, email, address, tagline) on a card with old
-and new values and an Apply button. Never users, who sees rates, payments, bank details, company name, GSTIN or logo. Staff get only the quotations and rates they're allowed to see; customers' phone
+and new values and an Apply button. For admins it also records a payment received
+on a saved quotation: a card with the balance before and after, and a Record payment button (once only). "Save it" on an open form
+shows a Save button. Never users, who sees rates, bank details, company name, GSTIN or logo. Staff get only the quotations and rates they're allowed to see; customers' phone
 numbers, emails and addresses are never sent to the AI; the chat isn't stored. Never on a free trial, the public demo
 or a plan that has ended.
 
