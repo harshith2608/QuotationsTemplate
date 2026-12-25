@@ -488,6 +488,7 @@ ARTICLES = [
                 'On a quotation, ask about "this quotation" (e.g. why is the total so high?). It reads the quotation as last saved.',
                 'To make a quotation, tell it the customer, the rooms and what goes in each, with sizes, e.g. "Make a quotation for Mr Rao: kitchen base cabinets 10 x 3 ft, master bedroom wardrobe 7 x 8 ft in laminate". Tap Open the quotation: the form opens filled in with your own rates. Check every line, then save. Each one uses one AI use.',
                 'Or say "Make a quotation" and pick one of your templates: it opens with everything in it, and the customer\'s name if you gave it. No AI use.',
+                'While you make or edit a quotation, tell it what to fill in: "Customer name Ravi, 98765 43210", "Add a loft 7 x 2 ft to the bedroom", "5% discount". It goes straight on the form; check it and save.',
                 'To change a saved quotation, open it and say what, e.g. "Add a loft 7 x 2 ft to the bedroom and give 5% discount". Tap Open with these changes, check, then tap Update Quotation.',
                 'Admins can also change rates and some settings: "Raise all laminate rates by 5%", "Make quotations valid for 15 days", "Add a point to my payment terms". It shows the old and new value: tap Apply.',
                 'Nothing changes until you tap the button (and save, for a quotation). It can\'t send or delete anything, or change users, payments, bank details, the company name or GSTIN. It can be wrong, so check before you confirm.',

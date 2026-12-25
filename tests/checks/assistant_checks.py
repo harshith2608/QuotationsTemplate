@@ -172,6 +172,32 @@ ok('…a wrong line, material or discount is told to the AI, with no button', al
 staff_try = ask(staff, 'x y', use('change_quotation', id=pid, discount_percent=5), say('No')).get_json()['made']
 ok('…not for an employee without access, nor with another person\'s button', staff_try is None and 'aiChanges' not in staff.post('/assistant/edit', data={'token': m2['token']}, follow_redirects=True).text)
 
+# The quotation form open on their screen: filled in there, from what the page sent; nothing saved
+sheet = {'action': '/projects/new', 'customer': {'customer_name': '', 'mobile': '', 'email': '', 'address': ''}, 'discount': {'type': 'none', 'value': 0},
+         'rooms': [{'k': 'room_1', 'name': 'Bedroom', 'items': [{'type': 'measured', 'k': 'item_1', 'name': 'Wardrobe', 'wood_type': 'Laminates', 'work_type': 'Box Work', 'count': 1, 'pending': True, 'half': [7, '', '', '']},
+                                                               {'type': 'fixed', 'k': 'item_2', 'name': 'Hinges', 'quantity': 4, 'unit_price': 4321}]},
+                   {'k': 'room_2', 'name': 'Hall', 'items': []}]}
+setting(A.USAGE_KEY, '{}')
+on_form = lambda c, form, **a: ask(c, 'fill it', use('change_open_form', **a), say('It is on the form.'), path='/projects/new', form=form)
+got = on_form(admin, sheet, customer_name='Harshith', customer_mobile='98765 43210', discount_percent=5,
+              changes=[{'do': 'change', 'room': 1, 'line': 1, 'length_ft': 7, 'width_ft': 8}, {'do': 'add', 'room': 2, 'kind': 'measured', 'name': 'TV Unit'}]).get_json()['made']['form']
+text = calls[0]['messages'][-1]['content']
+text = text if isinstance(text, str) else text[0]['text']
+w = got['rooms'][0]['items']
+ok('an open form: the AI is told what is on it', 'form is open' in text and 'Room 1: Bedroom' in text and '1. Wardrobe (size to fill in' in text and 'Hall (no lines)' in text and 'name: empty' in text)
+ok('…the customer, discount and lines come back for the page to fill in, with their keys', got['customer'] == {'customer_name': 'Harshith', 'mobile': '9876543210'} and got['discount'] == ['percentage', 5]
+   and w[0]['k'] == 'item_1' and (w[0]['length'], w[0]['width'], w[0]['area']) == (7, 8, 56) and 'pending' not in w[0] and 'half' not in w[0]
+   and w[1] == sheet['rooms'][0]['items'][1] and got['rooms'][1]['k'] == 'room_2' and got['rooms'][1]['items'][0]['name'] == 'TV Unit' and 'k' not in got['rooms'][1]['items'][0])
+loft = on_form(admin, sheet, changes=[{'do': 'add', 'room': 1, 'kind': 'line', 'name': 'Loft', 'length_ft': 2, 'width_ft': 8}]).get_json()['made']['form']['rooms'][0]['items'][-1]
+ok('…furniture the AI calls a line keeps its size', (loft['type'], loft['length'], loft['width']) == ('measured', 2, 8))
+only = on_form(admin, sheet, customer_name='Harshith').get_json()['made']['form']
+ok('…only the name: the lines are left alone', only['rooms'] is None and only['discount'] is None and only['said'] == ["Customer's name: Harshith"])
+ok('…no form open, or a broken one: told to the AI, nothing filled in', all(on_form(admin, f, customer_name='X').get_json()['made'] is None
+   for f in (None, 'x', {}, {'rooms': [1], 'customer': {}}, {'rooms': [{'items': [{'name': 'x'}]}], 'customer': {}}, {**sheet, 'customer': {}})))
+on_form(staff, sheet, customer_name='X')
+text = calls[0]['messages'][-1]['content']
+ok('…an employee who can\'t see rates: no prices in it', '4,321' not in str(text) and 'Hinges' in str(text))
+
 # Rates and settings: a card with old and new, changed only by Apply, by an admin
 from app import assistant_make as K, layout, units
 def rates_now():

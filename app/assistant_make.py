@@ -2,6 +2,7 @@
 to a few settings. Nothing here is saved by the AI:
 
   * a quotation: a button opens its edit form with the changes in it (assistant_bp.edit); it's saved like any edit.
+  * the form open on their screen: filled in there directly (change_form), as if typed; they save it.
   * rates and settings: a card shows each old → new value with an Apply button (assistant_bp.apply), admins only.
 
 What a button does is signed here when it's shown (sign / opened): only that, only for that person, for a day. If the
@@ -63,8 +64,9 @@ def _text(value, limit=100):
 # ── A saved quotation ────────────────────────────────────────────────────────
 
 LINE_FIELDS = {
-    'kind': {'type': 'string', 'enum': ['measured', 'fitting', 'line'], 'description': 'For add: measured = priced by '
-             'material and size; fitting = from their fittings; line = one of their own items or lump sums'},
+    'kind': {'type': 'string', 'enum': ['measured', 'fitting', 'line'], 'description': 'For add. measured: priced by '
+             'material and size, so all furniture and carpentry (wardrobe, loft, base cabinet, TV unit), also with no '
+             'size yet. fitting: from their fittings. line: one of their own items, or a lump sum (civil work)'},
     'name': {'type': 'string'}, 'length_ft': {'type': 'number', 'description': 'The FIRST size, in feet (1 ft = 304.8 mm). On a measured item '
                                            'the form calls it Height. Leave out a size that stays the same'},
     'width_ft': {'type': 'number', 'description': 'The SECOND size, in feet: Width'}, 'count': {'type': 'integer', 'description': 'No\'s'},
@@ -123,6 +125,11 @@ def _new_line(change, cat, rates_ok):
     fields = {k: change[k] for k in ('name', 'length_ft', 'width_ft', 'quantity') if change.get(k) is not None}
     fields.update(kind=change.get('kind') or ('line' if cat['by_item'] else 'measured'), count=change.get('count') or 1,
                   **{k: str(change.get(k) or '') for k in ('material', 'work_type', 'unit')})
+    name = _text(change['name']).lower()
+    if fields['kind'] == 'line' and not cat['by_item'] and change.get('rate') is None and name not in cat['lines']:
+        from .models import MasterItem                     # furniture called a line: it would lose its size and price
+        if (change.get('length_ft') and change.get('width_ft')) or any(i.name.lower() == name for i in MasterItem.query):
+            fields['kind'] = 'measured'
     try:
         draft = ai_tools.Draft(job_title='', questions=[], rooms=[{'name': 'x', 'items': [fields]}])
     except ValueError:
@@ -266,6 +273,10 @@ def change_rooms(rooms, changes, rates_ok):
                 _change_line(item, change, cat, rates_ok)
                 if item == old:
                     raise Problem(f'Nothing to change in {before}.')
+                if item.get('pending') and any(change.get(f) is not None for f in ('length_ft', 'width_ft', 'quantity', 'count')) \
+                        and (item.get('length') or item['type'] != 'measured'):
+                    for f in ('pending', 'half'):              # (a line on an open form that waited for its size)
+                        item.pop(f, None)
                 after = _describe(item)
                 price = (f', now {ai_tools._money(item["unit_price"])} each' if item['type'] != 'measured' and rates_ok
                          and item.get('unit_price') != old.get('unit_price') else '')
@@ -287,14 +298,10 @@ def change_rooms(rooms, changes, rates_ok):
     return out, said
 
 
-def _changed(project, wanted, user):
-    """{'rooms', 'said', 'discount', 'customer'} for a quotation as saved now."""
-    from . import rate_access
+def _details(wanted):
+    """(discount or None, customer's fields, both in words) asked for."""
     from .marketing import normalise_phone
-    rooms, said = _saved_rooms(project), []
-    changes = wanted.get('changes') if isinstance(wanted.get('changes'), list) else []
-    if changes:
-        rooms, said = change_rooms(rooms, changes, rate_access.can_see(user, project.id))
+    said = []
     discount = None
     pct, amount = wanted.get('discount_percent'), wanted.get('discount_amount')
     if pct is not None:
@@ -323,9 +330,106 @@ def _changed(project, wanted, user):
         customer['address'] = _text(wanted['customer_address'], 300)
     labels = {'customer_name': 'name', 'mobile': 'mobile', 'email': 'email', 'address': 'address'}
     said += [f'Customer\'s {labels[k]}: {v}' for k, v in customer.items()]
+    return discount, customer, said
+
+
+def _changed(project, wanted, user):
+    """{'rooms', 'said', 'discount', 'customer'} for a quotation as saved now."""
+    from . import rate_access
+    rooms, said = _saved_rooms(project), []
+    changes = wanted.get('changes') if isinstance(wanted.get('changes'), list) else []
+    if changes:
+        rooms, said = change_rooms(rooms, changes, rate_access.can_see(user, project.id))
+    discount, customer, more = _details(wanted)
+    said += more
     if not said:
         raise Problem('Say at least one change.')
     return {'rooms': rooms, 'said': said, 'discount': discount, 'customer': customer}
+
+
+# ── The quotation form open on their screen (not saved yet) ──────────────────
+
+FORM_TOOL = {
+    'name': 'change_open_form',
+    'description': 'Fill in or change the quotation form open on their screen, straight away: the customer\'s details, '
+                   'rooms, lines, discount. Its rooms and lines are numbered in on_screen. Nothing is saved: they save '
+                   'the form. Only when on_screen says a form is open. Put every change in one call.',
+    'input_schema': {'type': 'object', 'additionalProperties': False, 'required': [], 'properties': {
+        k: v for k, v in QUOTATION_TOOL['input_schema']['properties'].items() if k != 'id'}}}
+FORM_LINES = 500
+
+
+def open_form(user, data):
+    """The form as the page sent it with the question, cleaned: {'rooms', 'customer', 'discount', 'rates_ok'}, or None.
+    It only ever goes back to that same page."""
+    from . import rate_access
+    if not isinstance(data, dict) or not isinstance(data.get('rooms'), list) or not isinstance(data.get('customer'), dict):
+        return None
+    rooms, lines = [], 0
+    for r in data['rooms'][:100]:
+        if not isinstance(r, dict) or not isinstance(r.get('items'), list):
+            return None
+        items = []
+        for i in r['items']:
+            if not isinstance(i, dict) or i.get('type') not in ('measured', 'fixed', 'boq') or not str(i.get('name') or '').strip():
+                return None
+            i = dict(i, name=str(i['name'])[:300], k=str(i.get('k') or '')[:40])
+            for f in ('length', 'width', 'area', 'quantity', 'unit_price', 'count'):
+                if f in i:
+                    i[f] = _num(i[f]) or 0
+            for f in ('wood_type', 'work_type', 'unit', 'finish', 'plywood', 'description'):
+                if f in i or (i['type'] == 'measured' and f in ('wood_type', 'work_type')):
+                    i[f] = str(i.get(f) or '')[:3000]
+            i['count'] = int(i.get('count') or 1)
+            if i['type'] != 'boq' and i['type'] != 'measured':
+                i.pop('count')
+            items.append(i)
+        lines += len(items)
+        rooms.append({'k': str(r.get('k') or '')[:40], 'name': str(r.get('name') or '')[:200], 'items': items})
+    if lines > FORM_LINES:
+        return None
+    pid = re.search(r'/projects/(\d+)/edit$', str(data.get('action') or ''))
+    d = data.get('discount') if isinstance(data.get('discount'), dict) else {}
+    return {'rooms': rooms, 'discount': (str(d.get('type') or 'none'), _num(d.get('value')) or 0),
+            'customer': {k: str(data['customer'][k] or '')[:300] for k in ('customer_name', 'mobile', 'email', 'address')
+                         if k in data['customer']},
+            'rates_ok': rate_access.can_see(user, int(pid.group(1)) if pid else None)}
+
+
+def form_text(form):
+    """The open form in words, for the AI."""
+    c = form['customer']
+    out = ['A quotation form is open on their screen, not saved yet ("this", "here" and changes mean this form):',
+           'Customer: ' + ('; '.join(f'{k.replace("customer_", "")}: {v or "empty"}' for k, v in c.items()) or
+                           'none, it is a template')]
+    for n, room in enumerate(form['rooms'], 1):
+        out.append(f'Room {n}: {room["name"] or "(no name yet)"}' + ('' if room['items'] else ' (no lines)'))
+        for k, i in enumerate(room['items'], 1):
+            price = (f' at {ai_tools._money(i["unit_price"])}' if form['rates_ok'] and i.get('unit_price') and i['type'] != 'measured' else '')
+            out.append(f'  {k}. {_describe({**i, "quantity": None} if i.get("pending") else i)}{price}')
+    kind, value = form['discount']
+    out.append('Discount: ' + ('none' if kind == 'none' or not value else f'{value:g}%' if kind == 'percentage' else ai_tools._money(value)))
+    return '\n'.join(out)[:12000]
+
+
+def change_form(user, args, made):
+    """The changes for the page to put in the open form (static/js/project_form.js quoteForm.apply)."""
+    form = made.form
+    if form is None:
+        raise Problem('No quotation form is open on their screen. For a saved quotation use change_quotation; for a new '
+                      'one, prepare_quotation or offer_templates.')
+    changes = args.get('changes') if isinstance(args.get('changes'), list) else []
+    rooms, said = change_rooms(form['rooms'], changes, form['rates_ok']) if changes else (None, [])
+    discount, customer, more = _details(args)
+    if any(k not in form['customer'] for k in customer):
+        raise Problem('This form is a template: it has no customer.')
+    said += more
+    if not said:
+        raise Problem('Say at least one change.')
+    if 'form' in made:
+        raise Problem('The form was already changed in this answer: tell them to ask for the rest next.')
+    made['form'] = {'rooms': rooms, 'discount': discount, 'customer': customer, 'said': said}
+    return 'Filled in on their form now, not saved yet: they check it and save. The changes are listed below your answer.'
 
 
 def _editable(user, pid):

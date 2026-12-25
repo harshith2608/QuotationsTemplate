@@ -12,7 +12,7 @@
     <textarea id="askText" rows="1" maxlength="1000" class="form-control" placeholder="Ask a question…" aria-label="Your question"></textarea>
     <button type="submit" class="btn btn-primary ki-btn-primary" id="askSend" aria-label="Send"><i class="bi bi-send"></i></button>
   </form>
-  <div class="ki-ask-foot" id="askFoot">Nothing changes until you confirm. It can be wrong: check amounts.</div>
+  <div class="ki-ask-foot" id="askFoot">Nothing is saved until you confirm. It can be wrong: check amounts.</div>
 </section>
 <script>
 (() => {
@@ -70,6 +70,14 @@
     for (const t of q.templates || []) opener(el, {{ url_for('assistant.from_template')|tojson }},
       {template: t.id, name: q.customer && q.customer.name, mobile: q.customer && q.customer.mobile},
       `${t.name} (${t.lines} line${t.lines === 1 ? '' : 's'})`, 'files', 'Opening…');
+    if (q.form) {
+      const ul = document.createElement('ul'); ul.className = 'ki-ask-changes';
+      ul.innerHTML = q.form.said.map(s => `<li>${esc(s)}</li>`).join(''); el.appendChild(ul);
+      const say = document.createElement('div'); say.className = 'small fw-semibold ' + (q.form.done ? 'text-success' : 'text-danger');
+      say.textContent = q.form.done ? 'Filled in on the form. Check it, then save.'
+                                    : 'Not filled in: the form changed while I was answering. Ask again.';
+      el.appendChild(say);
+    }
     if (q.edit) {
       const ul = document.createElement('ul'); ul.className = 'ki-ask-changes';
       ul.innerHTML = q.edit.said.map(s => `<li>${esc(s)}</li>`).join(''); el.appendChild(ul);
@@ -102,7 +110,8 @@
     if (a.done) finished(a.done);
   }
   const shown = q => !q ? '' : '\n(Shown with it: ' + [q.requirements && 'a button to open a quotation for: ' + q.requirements,
-    q.templates && 'templates ' + q.templates.map(t => t.name).join(', '), q.edit && 'a button for these changes to ' + q.edit.customer + ': ' + q.edit.said.join('; '),
+    q.templates && 'templates ' + q.templates.map(t => t.name).join(', '), q.form && (q.form.done ? 'filled in on the open form: ' : 'NOT filled in: ') + q.form.said.join('; '),
+    q.edit && 'a button for these changes to ' + q.edit.customer + ': ' + q.edit.said.join('; '),
     q.apply && (q.apply.done ? 'APPLIED: ' : 'a card, not applied yet: ') + q.apply.rows.slice(0, 20).map(r => r.label + ' to ' + String(r.new).slice(0, 80)).join('; ')]
     .filter(Boolean).join(' ') + ')';
   function draw() {
@@ -132,12 +141,18 @@
     if (!chat.length) log.innerHTML = '';
     const mine = bubble('user', `<p>${esc(text)}</p>`);
     const wait = bubble('assistant', '<p class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Looking…</p>');
+    const sheet = $('projectForm') && window.quoteForm ? window.quoteForm.state() : null;      // the open quotation form
     try {
       const r = await fetch({{ url_for('assistant.ask')|tojson }}, {method: 'POST',
         headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRFToken': {{ csrf_token()|tojson }}},
-        body: JSON.stringify({q: text, history: chat.slice(-8).map(m => ({role: m.role, text: m.text + shown(m.made)})), path: location.pathname, title: document.title})});
+        body: JSON.stringify({q: text, history: chat.slice(-8).map(m => ({role: m.role, text: m.text + shown(m.made)})), path: location.pathname, title: document.title, form: sheet})});
       const d = await r.json();
       if (d.answer) {
+        if (d.made && d.made.form) {                       // put in straight away, unless they typed meanwhile
+          const done = !!sheet && JSON.stringify(window.quoteForm.state()) === JSON.stringify(sheet);
+          if (done) window.quoteForm.apply(d.made.form);
+          d.made.form = {said: d.made.form.said, done};
+        }
         chat.push({role: 'user', text}, {role: 'assistant', text: d.answer, made: d.made || undefined}); keep();
         wait.innerHTML = html(d.answer);
         if (d.made) prepared(wait, d.made);
