@@ -314,6 +314,40 @@ ok('…with it, a late booking too', rem().json == {'ok': True, 'sent': 1} and '
 for k in ('TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'):
     os.environ.pop(k)
 
+# A demo we agree ourselves: day and time on the request's card
+sql("UPDATE public.console_appointments SET status = 'done'")
+with crypto.using_key(LEADS_KEY), le.begin() as conn:
+    conn.execute(Lead.__table__.insert(), [dict(id=i, name=f'Own{i}', phone=f'9196666666{i}', business_type='interiors', company_name=f'OwnFirm{i}') for i in (40, 41)])
+def save_(i, **k):
+    return c.post(f'/requests/{i}/follow-up', data=dict({'status': 'demo_booked', 'next': '/calls'}, **k), follow_redirects=True).text
+t1 = (datetime.utcnow() + ai_calls.IST + timedelta(days=2)).replace(hour=15, minute=0, second=0, microsecond=0)
+t2 = t1 + timedelta(hours=2)
+on = lambda t: {'demo_on': t.strftime('%Y-%m-%d'), 'demo_time': t.strftime('%H:%M'), 'mode': 'video', 'link': ''}
+ok('Demo booked needs its day and time; nothing is saved without', 'Choose the day and time' in save_(40, demo_on='', demo_time='') and 'Choose the day and time' in save_(40, demo_on='2027-01-01', demo_time='')
+   and 'still to come' in save_(40, demo_on='2020-01-01', demo_time='10:00') and note(40) is None and not booked())
+page = save_(40, note='Wants kitchens', **on(t1))
+ok('…with it: on the Schedule, and the note starts with it', 'on the Schedule' in page and [(x['slug'], x['at'], x['mode']) for x in booked()] == [('lead:40', t1 - ai_calls.IST, 'video')]
+   and note(40)['note'] == followups.when_text(t1 - ai_calls.IST) + '. Wants kitchens' and note(40)['next_on'] == t1.date())
+card = c.get('/requests?view=all').text
+ok('…the card has it filled in, and no AI call button', f'value="{t1:%Y-%m-%d}"' in card and 'value="15:00"' in card and '/requests/40/ai-call' not in card and '/requests/41/ai-call' in card)
+n = len(asked)
+ok('…nor can the AI call them', 'already have a demo booked' in flat(press(40)) and len(asked) == n)
+save_(40, **dict(on(t1), link='meet.google.com/xyz'))
+ok('…the link added later: the same demo', [(x['at'], x['link']) for x in booked()] == [(t1 - ai_calls.IST, 'https://meet.google.com/xyz')])
+save_(40, **on(t2))
+ok('…another time: moved, not a second one', [x['at'] for x in booked()] == [t2 - ai_calls.IST])
+got = run(t2 - ai_calls.IST - timedelta(minutes=35))
+ok('…and its reminder comes', len(got) == 1 and 'OwnFirm40' in got[0][0])
+save_(40, status='demo_done', note='Liked it')
+ok('Demo done: off the Schedule', not booked() and note(40)['status'] == 'demo_done')
+save_(41, **on(t1)); save_(41, status='not_interested')
+ok('not interested: its demo is cancelled, so no reminder', not booked() and run(t1 - ai_calls.IST - timedelta(minutes=35)) == [])
+save_(40, **on(t1)); was = len(booked()); c.post('/leads/40/dismiss')
+ok('…Remove cancels it too', was == 1 and not booked())
+c.post('/leads/40/restore')
+c.post('/requests/40/follow-up', data={'status': 'demo_booked', 'next_on': '2030-01-01', 'note': 'Only a date'})
+ok('noted as booked with a date only (as before): no AI call button until then', '/requests/40/ai-call' not in c.get('/requests?view=all').text)
+
 # The QA copy: these two get past the QA key (each has its own signature); everything else still asks for it
 os.environ.update(QA_MODE='1', QA_ACCESS_KEY='qa-test-key-123')
 q = create_app('development').test_client()

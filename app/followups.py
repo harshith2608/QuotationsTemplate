@@ -262,6 +262,23 @@ def appointments(days=7, now=None):
     return [dict(r, missed=r['at'] < now - timedelta(minutes=30)) for r in rows]
 
 
+def booked_for(slug):
+    """Their demo on the schedule: the next one to come, else the latest missed one, or None."""
+    now = datetime.utcnow()
+    rows = [a for a in appointments(days=366, now=now) if a['slug'] == slug]
+    return next((a for a in rows if a['at'] > now), rows[-1] if rows else None)
+
+
+def set_how(aid, mode, link):
+    """Phone or video, and the video call link, of a booked demo."""
+    link = (link or '').strip()[:300]
+    if link and not link.startswith(('https://', 'http://')):
+        link = 'https://' + link
+    with db.engine.begin() as conn:
+        conn.execute(text('UPDATE public.console_appointments SET mode = :m, link = :l WHERE id = :i'),
+                     {'m': mode if mode in MODES else 'call', 'l': link or None, 'i': aid})
+
+
 REMIND_MINUTES, TICK_MINUTES = 30, 15        # reminded at least 30 minutes before; the timer runs every 15
 
 

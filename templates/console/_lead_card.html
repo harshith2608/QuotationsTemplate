@@ -35,10 +35,18 @@
     <form method="post" action="{{ url_for('console.request_followup', lead_id=l.id) }}" class="row" style="margin-top:10px;align-items:flex-end">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="view" value="{{ view }}">{% if back %}<input type="hidden" name="next" value="{{ back }}">{% endif %}
       <div style="width:190px"><label class="small">How it went</label>
-        <select name="status" required>
+        <select name="status" required onchange="const d = this.value === 'demo_booked', f = this.form;
+                f.querySelector('.lead-demo').style.display = d ? '' : 'none'; f.querySelector('.lead-next').style.display = d ? 'none' : ''">
           {% for k, label in statuses.items() if k != 'new' %}<option value="{{ k }}" {{ 'selected' if k == l.status }}>{{ label }}</option>{% endfor %}
         </select></div>
-      <div style="width:160px"><label class="small">Next call</label><input type="date" name="next_on" min="{{ today.isoformat() }}"></div>
+      {% set demo_now = l.demo if l.demo and not l.demo.missed else none %}
+      <div class="lead-demo row" style="gap:8px;align-items:flex-end;{{ 'display:none' if l.status != 'demo_booked' }}">
+        <div><label class="small" for="dd-{{ l.id }}">Demo on</label><input id="dd-{{ l.id }}" type="date" name="demo_on" min="{{ today.isoformat() }}" value="{{ demo_now.ist.strftime('%Y-%m-%d') if demo_now else '' }}"></div>
+        <div><label class="small" for="dt-{{ l.id }}">at</label><input id="dt-{{ l.id }}" type="time" name="demo_time" step="900" value="{{ demo_now.ist.strftime('%H:%M') if demo_now else '' }}"></div>
+        <div><label class="small" for="dm-{{ l.id }}">By</label><select id="dm-{{ l.id }}" name="mode">{% for k, label in (('video', 'Video call'), ('call', 'Phone call')) %}<option value="{{ k }}" {{ 'selected' if l.demo and l.demo.mode == k }}>{{ label }}</option>{% endfor %}</select></div>
+        <div><label class="small" for="dl-{{ l.id }}">Video call link (optional)</label><input id="dl-{{ l.id }}" type="text" inputmode="url" name="link" maxlength="300" placeholder="meet.google.com/…" value="{{ (l.demo.link or '') if l.demo else '' }}"></div>
+      </div>
+      <div class="lead-next" style="width:160px;{{ 'display:none' if l.status == 'demo_booked' }}"><label class="small">Next call</label><input type="date" name="next_on" min="{{ today.isoformat() }}"></div>
       <div class="grow"><label class="small">Note</label><input type="text" name="note" maxlength="2000" placeholder="e.g. Wants a demo Saturday 11 am; quotes in Excel today"></div>
       <button class="btn btn-sm btn-primary" type="submit">Save</button>
     </form>
