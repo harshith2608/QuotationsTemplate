@@ -2530,6 +2530,7 @@ def delete_trial(slug):
 def dismiss_lead(lead_id):
     _link_lead(lead_id, 'dismissed')
     _stop_ai_call(lead_id)
+    _lead_demo(lead_id, 'not_interested', {})              # its demo, if any, comes off the Schedule
     audit('lead_dismiss', f'lead #{lead_id}')
     flash('Removed from the list. It\'s under Requests → Not interested if you need it again.', 'ok')
     nxt = request.form.get('next') or ''
@@ -2568,7 +2569,7 @@ def _with_followups(leads):
     for l in leads:
         l['notes'] = notes.get(l['id'], [])
         a = demos.get(f"lead:{l['id']}")
-        l['demo'] = {'when': schedule.when_text(a['at']), 'missed': a['missed']} if a else None
+        l['demo'] = dict(a, when=schedule.when_text(a['at']), ist=a['at'] + schedule.IST) if a else None
         last = l['notes'][0] if l['notes'] else None
         l['status'] = last['status'] if last else 'new'
         l['next_on'] = last['next_on'] if last else None
@@ -2639,14 +2640,49 @@ def requests_page():
                            trial_cap=console_team.trial_days_cap(g.console_member) if is_member() else 90)
 
 
+def _lead_demo(lead_id, status, f):
+    """A request noted: its demo on the Schedule follows. Demo booked with a day and time: booked, or moved to it; demo
+    done: done; not interested: cancelled. Returns the demo's time (UTC) when it was booked, moved or is still on."""
+    from . import followups
+    slug = f'lead:{lead_id}'
+    now_on = followups.booked_for(slug)
+    if status in ('demo_done', 'not_interested'):
+        if now_on:
+            followups.finish_appointment(now_on['id'], status == 'demo_done', f.get('note', ''))
+        return None
+    if status != 'demo_booked' or 'demo_on' not in f:
+        return None
+    if not (f.get('demo_on') or f.get('demo_time')) and now_on:
+        return now_on['at']                                # just a note about it
+    try:
+        at = datetime.strptime(f'{f.get("demo_on", "")} {f.get("demo_time", "")}'[:16], '%Y-%m-%d %H:%M')
+    except ValueError:
+        raise ValueError('Choose the day and time of the demo.')
+    if not now_on:
+        followups.book(slug, at, f.get('mode', 'video'), f.get('note', ''), f.get('link', ''))
+    else:
+        if at - followups.IST != now_on['at']:
+            followups.move_appointment(now_on['id'], at)
+        followups.set_how(now_on['id'], f.get('mode', 'video'), f.get('link', ''))
+    return at - followups.IST
+
+
 @console_bp.route('/requests/<int:lead_id>/follow-up', methods=['POST'])
 @login_required
 def request_followup(lead_id):
     from . import console_team
     status = request.form.get('status', '')
     next_on = request.form.get('next_on') or None
+    note, demo = request.form.get('note'), None
     try:
-        console_team.add_followup(lead_id, _actor() or 'owner', status, request.form.get('note'), next_on)
+        if status not in console_team.STATUSES:
+            raise ValueError('Choose a status.')
+        demo = _lead_demo(lead_id, status, request.form)
+        if demo:
+            from . import followups
+            next_on = (demo + followups.IST).date()
+            note = '. '.join(filter(None, (followups.when_text(demo), (note or '').strip())))
+        console_team.add_followup(lead_id, _actor() or 'owner', status, note, next_on)
     except ValueError as exc:
         flash(f'Not saved: {exc}', 'error')
         return redirect(url_for('console.requests_page', view=request.form.get('view') or 'due'))
@@ -2654,7 +2690,7 @@ def request_followup(lead_id):
         _link_lead(lead_id, 'dismissed')
     _stop_ai_call(lead_id)
     audit('lead_followup', f'lead #{lead_id}', console_team.STATUSES[status] + (f', next {next_on}' if next_on else ''))
-    flash('Saved.', 'ok')
+    flash(f'Demo booked for {followups.when_text(demo)}. It\'s on the Schedule.' if demo else 'Saved.', 'ok')
     nxt = request.form.get('next') or ''
     if nxt.startswith('/calls') and can('console.calls_page'):          # from the top of Sales calls: back there
         return redirect(nxt)
@@ -4289,6 +4325,8 @@ def _with_ai_calls(leads):
         rows = ai_calls.by_lead([l['id'] for l in leads])
         for l in leads:
             l['ai'] = ai_calls.button(rows.get(l['id']))
+            if l.get('status') == 'demo_booked' and l['next_on'] and l['next_on'] >= plan_mod.today():
+                l['ai'] = (l['ai'][0], False)              # a demo is agreed: no call to offer one
     except Exception:
         db.session.rollback()
         current_app.logger.exception('AI calls not read')
@@ -4305,7 +4343,10 @@ def ai_call_lead(lead_id):
     try:
         with db.engine.connect() as conn:
             link = conn.execute(text('SELECT status FROM public.console_lead_links WHERE lead_id = :i'), {'i': lead_id}).scalar()
-        last = (console_team.followups([lead_id]).get(lead_id) or [{}])[0].get('status')
+        latest = (console_team.followups([lead_id]).get(lead_id) or [{}])[0]
+        last = latest.get('status')
+        if last == 'demo_booked' and latest['next_on'] and latest['next_on'] >= plan_mod.today():
+            raise ValueError('They already have a demo booked.')
         if link or last == 'not_interested':
             raise ValueError('They already have a trial.' if link == 'trial' else "They're under Not interested.")
         row = ai_calls.call_now(lead)
